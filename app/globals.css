@@ -1,0 +1,56 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Nunito+Sans:wght@300;400;600;700&family=Caveat:wght@400;500&display=swap');
+
+@layer base {
+  :root {
+    --page:  #F5F4F7;
+    --ink:   #2D2938;
+    --plum:  #6B4A64;
+    --blush: #E8CBD2;
+    --sage:  #A8B7A5;
+  }
+
+  html { @apply bg-page text-ink; }
+
+  body {
+    font-family: 'Nunito Sans', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-plum text-white font-nunito font-semibold px-6 py-2.5 rounded-lg
+           hover:bg-opacity-90 focus-visible:outline-none focus-visible:ring-2
+           focus-visible:ring-plum focus-visible:ring-offset-2
+           disabled:opacity-50 disabled:cursor-not-allowed transition-colors;
+  }
+
+  .btn-ghost {
+    @apply text-plum font-nunito font-semibold px-6 py-2.5 rounded-lg
+           hover:bg-blush hover:bg-opacity-40 focus-visible:outline-none
+           focus-visible:ring-2 focus-visible:ring-plum focus-visible:ring-offset-2
+           transition-colors;
+  }
+
+  .input-field {
+    @apply w-full bg-white border border-fold rounded-lg px-4 py-2.5
+           font-nunito text-ink placeholder:text-ink/40
+           focus:outline-none focus:ring-2 focus:ring-plum/40 focus:border-plum
+           transition-colors;
+  }
+
+  .card {
+    @apply bg-white rounded-2xl shadow-sm border border-fold/60 p-6;
+  }
+}
