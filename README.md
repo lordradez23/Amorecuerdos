@@ -1,0 +1,582 @@
+# Our Pages — Amorecuerdos
+
+> A private, shared digital photo album built for exactly two people. No feeds, no followers, no public profiles — just you and your partner filling a book together.
+
+---
+
+## Table of Contents
+
+- [What this is](#what-this-is)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack)
+- [Architecture overview](#architecture-overview)
+- [Project structure](#project-structure)
+- [Database schema](#database-schema)
+- [Privacy & security model](#privacy--security-model)
+- [Getting started](#getting-started)
+- [Environment variables](#environment-variables)
+- [Running locally](#running-locally)
+- [Deployment](#deployment)
+- [Features in depth](#features-in-depth)
+- [Upload pipeline](#upload-pipeline)
+- [MCP & CLI tools](#mcp--cli-tools)
+- [Development commands](#development-commands)
+- [Estimated costs](#estimated-costs)
+
+---
+
+## What this is
+
+Our Pages is a scrapbook app styled after a physical photo album. Two people sign up, connect their accounts through an invite, and from that point on they share one private album — structured into chapters, pages and memories.
+
+Every photo sits inside a white print border with photo corners and a slight random tilt. Captions are written in a handwriting font. Pages turn with a gentle animation. On desktop you see a two-page spread with a centre fold shadow; on mobile you see one page at a time and swipe to turn.
+
+Nothing here is social. There are no likes, no comments from strangers, no discovery features. The only people who can ever see the album are the two members.
+
+---
+
+## How it works
+
+```
+Sign up → Add partner → Album created → Fill it together
+```
+
+1. **Sign up** — each person creates an account with a name, unique username, email and password.
+2. **Add partner** — find your partner by username, or share a single-use invite link. They accept, the album is created automatically.
+3. **Build the album** — create chapters, add pages with 1–4 photo slots, upload memories, write captions and stories.
+4. **Navigate** — arrow keys or swipe to turn pages. Search, timeline and "On This Day" to rediscover memories.
+5. **Stay private** — every query is gated by Row Level Security. A third person visiting your album URL gets a 404.
+
+---
+
+## Tech stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Framework | Next.js 15 — App Router | Server components for data fetching, client components for interactivity |
+| Language | TypeScript 5 | End-to-end type safety from DB types to component props |
+| Styling | Tailwind CSS 3 | Design tokens for the colour palette, custom shadows and animations |
+| Auth | Supabase Auth | Email/password, password reset, session cookies via `@supabase/ssr` |
+| Database | Supabase (PostgreSQL 15) | RLS policies, security-definer functions, soft-delete pattern |
+| Storage | Supabase Storage | Three private buckets — originals, thumbs, avatars |
+| Image processing | sharp (Node.js) | Server-side EXIF strip, auto-rotate, JPEG re-encode |
+| Archive export | JSZip | In-memory ZIP of all originals + JSON manifest |
+| ID generation | nanoid | Invite tokens |
+| Deployment | Vercel | Edge middleware for auth redirects, serverless API routes |
+
+---
+
+## Architecture overview
+
+```
+Browser
+  │
+  ├── Server Components (Next.js App Router)
+  │     └── Fetch data from Supabase using server client (cookie-based auth)
+  │         Pre-generate signed URLs for all media on page load
+  │         Pass serialised props down to client shells
+  │
+  ├── Client Shells (AlbumShell, AddPartnerClient, …)
+  │     └── Own all interactive state
+  │         Mutate via Supabase browser client or API routes
+  │         Never call Supabase directly for reads after initial load
+  │
+  └── API Routes (/api/upload, /api/signed-url, /api/backup)
+        └── Auth check → membership check → business logic
+            Upload route uses service role client to bypass RLS for storage writes
+            Backup route streams a ZIP using JSZip + service role storage downloads
+```
+
+### Two Supabase clients
+
+| Client | File | Used in | Auth method |
+|---|---|---|---|
+| Browser client | `lib/supabase/client.ts` | Client components | Session cookie |
+| Server client | `lib/supabase/server.ts` | Server components, route handlers | Cookie store via `next/headers` |
+| Service client | Inline in API routes | Storage writes only | `SUPABASE_SERVICE_ROLE_KEY` |
+
+The service role client is never imported in any client component. It only lives inside `/api/` route handlers.
+
+---
+
+## Project structure
+
+```
+Amorecuerdos/
+│
+├── app/
+│   ├── layout.tsx                  ← Root layout — html/body, metadata
+│   ├── page.tsx                    ← Root redirect → album or add-partner
+│   ├── globals.css                 ← Tailwind base + custom component classes
+│   │
+│   ├── (auth)/                     ← Unauthenticated route group
+│   │   ├── layout.tsx              ← Centred card layout with background gradient
+│   │   ├── sign-in/page.tsx
+│   │   ├── sign-up/page.tsx
+│   │   ├── reset-password/page.tsx
+│   │   └── update-password/page.tsx
+│   │
+│   ├── (app)/                      ← Authenticated route group
+│   │   ├── layout.tsx              ← Server guard — redirects to /sign-in if no session
+│   │   ├── add-partner/
+│   │   │   ├── page.tsx            ← Server: loads user state, pending/incoming requests
+│   │   │   └── AddPartnerClient.tsx ← Client: search, invite link, accept/decline UI
+│   │   └── album/[albumId]/
+│   │       ├── page.tsx            ← Server: full data fetch (chapters/pages/memories/notes/signed URLs)
+│   │       └── AlbumShell.tsx      ← Client: top-level album state + all modal wiring
+│   │
+│   ├── invite/[token]/
+│   │   └── page.tsx                ← Server: validate token → accept → create album → redirect
+│   │
+│   └── api/
+│       ├── upload/route.ts         ← POST: auth → membership → sharp → storage upload
+│       ├── signed-url/route.ts     ← GET: generate 1-hour signed URL for a storage path
+│       └── backup/route.ts         ← GET: stream ZIP of all originals + album.json
+│
+├── components/
+│   ├── album/
+│   │   ├── AlbumCover.tsx          ← Cloth texture cover, title edit, colour picker
+│   │   ├── PageSpread.tsx          ← Two-page spread (desktop) / single page (mobile)
+│   │   ├── PageLayout.tsx          ← Renders 1–4 memory slots per page
+│   │   ├── ChapterSidebar.tsx      ← Chapter/page navigation + add/rename/delete
+│   │   ├── MemoryModal.tsx         ← View/edit memory — caption, story, date, place, notes
+│   │   ├── SearchModal.tsx         ← Live search across captions, places, dates
+│   │   ├── TimelineModal.tsx       ← Memories grouped by year → month
+│   │   ├── OnThisDayModal.tsx      ← Memories from same calendar date in past years
+│   │   └── BinModal.tsx            ← Soft-deleted items — restore or permanently delete
+│   ├── auth/
+│   │   └── SignOutButton.tsx
+│   ├── ui/
+│   │   ├── Modal.tsx               ← Base modal — Escape key, scroll lock, backdrop click
+│   │   └── Field.tsx               ← Labelled input / textarea primitive
+│   └── upload/
+│       ├── Uploader.tsx            ← Drag-drop / file picker UI with progress rows
+│       └── useUploader.ts          ← Upload hook: validate → compress → POST → update DB
+│
+├── lib/
+│   ├── supabase/
+│   │   ├── client.ts               ← createBrowserClient<Database>
+│   │   ├── server.ts               ← createServerClient<Database> (async, cookie-based)
+│   │   └── types.ts                ← Full Database type definitions (hand-maintained)
+│   └── utils/
+│       ├── clothColours.ts         ← Six cloth colour constants
+│       ├── fileValidation.ts       ← Type + size validation, error messages
+│       └── imageCompression.ts     ← Canvas-based client-side compress + thumbnail
+│
+├── supabase/
+│   └── migrations/
+│       ├── 001_stage1.sql          ← Tables, enums, RLS policies, is_album_member()
+│       ├── 002_stage2_storage.sql  ← Storage bucket policies
+│       └── 003_stage3_bin.sql      ← Bin view + purge_bin() function
+│
+├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /add-partner
+├── next.config.js
+├── tailwind.config.js
+├── tsconfig.json
+└── .env.local                      ← Never commit this
+```
+
+---
+
+## Database schema
+
+### Tables
+
+```
+profiles
+  id            uuid  PK → auth.users.id
+  username      text  UNIQUE — lowercase, letters/numbers/underscores
+  display_name  text
+  avatar_url    text  (nullable)
+  created_at    timestamptz
+
+partner_requests
+  id            uuid  PK
+  from_user     uuid  → profiles.id
+  to_user       uuid  → profiles.id  (null for invite-link flow)
+  invite_token  text  UNIQUE         (null for direct username flow)
+  status        enum  pending | accepted | declined | cancelled
+  expires_at    timestamptz          (invite links expire after 7 days)
+  created_at    timestamptz
+
+albums
+  id            uuid  PK
+  title         text
+  cover_photo   text  (storage path in originals bucket)
+  cloth_colour  text  (hex value)
+  member_a      uuid  → profiles.id
+  member_b      uuid  → profiles.id
+  created_at    timestamptz
+  CONSTRAINT: member_a <> member_b
+
+chapters
+  id            uuid  PK
+  album_id      uuid  → albums.id
+  title         text
+  position      int
+  deleted_at    timestamptz  (soft delete)
+  created_at    timestamptz
+
+pages
+  id            uuid  PK
+  chapter_id    uuid  → chapters.id
+  position      int
+  layout        enum  single | two | three | four
+  deleted_at    timestamptz  (soft delete)
+  created_at    timestamptz
+
+memories
+  id            uuid  PK
+  page_id       uuid  → pages.id
+  slot          int   CHECK 1–4
+  media_url     text  (storage path in originals bucket)
+  media_type    enum  photo | video
+  thumb_url     text  (storage path in thumbs bucket)
+  caption       text
+  story         text
+  memory_date   date
+  place         text
+  tilt          float  (random –3 to +3 degrees, set on upload)
+  deleted_at    timestamptz  (soft delete — bin for 30 days)
+  created_at    timestamptz
+
+memory_notes
+  id            uuid  PK
+  memory_id     uuid  → memories.id
+  author_id     uuid  → profiles.id
+  note          text
+  created_at    timestamptz
+  updated_at    timestamptz
+  UNIQUE (memory_id, author_id)  ← one note per person per memory
+```
+
+### Key function
+
+```sql
+-- Returns true if the current user is a member of the given album.
+-- Used in every RLS policy. security definer so it can read albums table.
+create function public.is_album_member(album_id uuid) returns boolean
+```
+
+### RLS policy summary
+
+| Table | Who can read | Who can write |
+|---|---|---|
+| `profiles` | Any authenticated user | Owner only |
+| `partner_requests` | `from_user` or `to_user` | `from_user` (insert), either party (update status) |
+| `albums` | Members only | Members only |
+| `chapters` | Album members | Album members |
+| `pages` | Album members | Album members |
+| `memories` | Album members | Album members |
+| `memory_notes` | Album members | Author only (insert/update) |
+
+Anon users can read a single `partner_requests` row where `invite_token` matches and `status = 'pending'` — this is the minimum needed for the invite acceptance flow before the recipient is signed in.
+
+---
+
+## Privacy & security model
+
+**Row Level Security** is enabled on every table. Every policy calls `is_album_member(album_id)` which is a `security definer` function — it runs with elevated privileges so it can check the `albums` table, but it only ever returns a boolean. No data leaks through it.
+
+**Storage** mirrors RLS. The `originals` and `thumbs` bucket policies check that the first path segment (the album ID) belongs to an album the current user is a member of. The `avatars` bucket allows any authenticated user to read, but only the owner can write to their own folder.
+
+**Signed URLs** are the only way to access media. No bucket is public. Every URL expires after 1 hour. The server pre-generates signed URLs on page load and the client fetches new ones on demand via `/api/signed-url`.
+
+**404 not 403** — if a user visits `/album/[id]` and is not a member, the server component calls `notFound()`. The response is a 404 page, not a permission error. This prevents leaking the existence of the album.
+
+**EXIF stripping** — every uploaded image passes through `sharp` on the server before being written to storage. GPS coordinates, camera model, timestamps and all other EXIF metadata are removed from the stored copy.
+
+---
+
+## Getting started
+
+### 1. Create a Supabase project
+
+1. Go to [supabase.com](https://supabase.com) → New project
+2. Wait for it to provision (about 60 seconds)
+3. Go to **Settings → API** and copy:
+   - Project URL
+   - `anon` public key
+   - `service_role` secret key — never expose this to the browser
+
+### 2. Run the migrations
+
+Open **SQL Editor** in the Supabase dashboard and run each file in order. Paste the full contents and click **Run** — do not skip any file.
+
+```
+supabase/migrations/001_stage1.sql        ← Run first
+supabase/migrations/002_stage2_storage.sql ← Run second
+supabase/migrations/003_stage3_bin.sql     ← Run third
+```
+
+### 3. Create storage buckets
+
+Go to **Storage → New bucket** and create these three. All must be **private** (Public = off):
+
+| Bucket name | Public |
+|---|---|
+| `originals` | No |
+| `thumbs` | No |
+| `avatars` | No |
+
+The policies for these buckets are created by `002_stage2_storage.sql`. You do not need to add them manually.
+
+### 4. Configure auth redirect URLs
+
+In Supabase dashboard → **Authentication → URL Configuration**, add:
+
+```
+http://localhost:3000/**
+```
+
+When you deploy to Vercel, add your production URL here too.
+
+---
+
+## Environment variables
+
+Create a `.env.local` file in the project root. Never commit this file.
+
+```bash
+# Supabase — get these from Settings → API in your Supabase dashboard
+NEXT_PUBLIC_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+
+# App URL — used for invite link generation and auth redirects
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+`NEXT_PUBLIC_` variables are safe to expose to the browser. `SUPABASE_SERVICE_ROLE_KEY` is not — it is only used inside `/api/` route handlers on the server.
+
+---
+
+## Running locally
+
+```bash
+# Install dependencies
+npm install
+
+# Start the development server
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). The root page redirects to `/sign-in` if you are not authenticated, or to your album if you are.
+
+### First-time flow
+
+1. Visit `localhost:3000` → redirected to `/sign-in`
+2. Click **Create account** → fill in name, username, email, password
+3. Lands on `/add-partner` — search for your partner's username or generate an invite link
+4. Partner accepts → both users are redirected to `/album/[id]`
+5. Click **Open album →** on the cover to enter the spread view
+6. Add a chapter → add a page → click an empty slot → upload a photo
+
+---
+
+## Deployment
+
+### Vercel
+
+```bash
+# Log in to Vercel
+vercel login
+
+# Deploy to production
+vercel --prod
+```
+
+Add these environment variables in the Vercel dashboard under **Settings → Environment Variables**:
+
+```
+NEXT_PUBLIC_SUPABASE_URL
+NEXT_PUBLIC_SUPABASE_ANON_KEY
+SUPABASE_SERVICE_ROLE_KEY
+NEXT_PUBLIC_APP_URL        ← set to your production domain, e.g. https://our-pages.vercel.app
+```
+
+After deploying, go back to Supabase → **Authentication → URL Configuration** and add:
+
+```
+https://your-app.vercel.app/**
+```
+
+### Supabase pg_cron (optional — auto-purge bin)
+
+To automatically hard-delete bin items older than 30 days, enable the `pg_cron` extension in Supabase (Dashboard → Database → Extensions → pg_cron), then run:
+
+```sql
+select cron.schedule('purge-bin', '0 3 * * *', 'select public.purge_bin()');
+```
+
+This runs `purge_bin()` every day at 3 AM UTC.
+
+---
+
+## Features in depth
+
+### Authentication
+- Email and password sign-up with name, unique username validation (lowercase, letters/numbers/underscores, min 3 chars)
+- Sign in, sign out, forgot password (email link), update password
+- Session managed via `@supabase/ssr` — cookies set server-side, refreshed by middleware on every request
+
+### Partner invite — two flows
+
+**Username search:** find your partner by their username → send a request → they see it on `/add-partner` → accept or decline. Accepting creates the album row and redirects both users.
+
+**Invite link:** generates a `nanoid(24)` token stored in `partner_requests` with a 7-day expiry. Share the link. When the recipient opens it, the server validates the token, marks the request accepted, creates the album, and redirects. If they are not signed in, they are sent to `/sign-up` first.
+
+Only one pending request per user at a time. Cancel at any time.
+
+### Album cover
+- Cloth texture rendered via CSS `repeating-linear-gradient` — no image assets needed
+- Six colour options: Midnight Plum `#6B4A64`, Sage Green `#A8B7A5`, Dusty Blush `#E8CBD2`, Slate Grey `#7A7A8C`, Warm Ivory `#E8E0D0`, Deep Teal `#3D6B6B`
+- Cover photo with white print border, photo corner overlays and a 1-degree tilt
+- Title and colour editable at any time — saved to the `albums` table
+
+### Album spread
+- Desktop: two-page spread with a 1px centre fold divider and inset box shadows on both sides to simulate page depth
+- Mobile: single page, full width
+- Page-turn: opacity fade transition (0.35s) — respects `prefers-reduced-motion` via CSS media query in `globals.css`
+- Navigation: arrow keys (keyboard event listener on `window`), Previous/Next buttons, touch swipe (50px threshold)
+
+### Chapters and pages
+- Chapters have a title and a position. Rename or soft-delete via hover controls in the sidebar
+- Pages have a layout (1–4 slots) and a position within their chapter. Add via dropdown in the sidebar
+- The sidebar shows all chapters and pages. The current page is highlighted. Clicking any page navigates to it
+
+### Memories
+- Each memory occupies one slot on a page (slot 1–4)
+- On upload, a random tilt between –3 and +3 degrees is assigned and stored in the DB
+- Photos render with `shadow-print` (white border effect via box-shadow) and four corner tab overlays
+- Clicking a memory opens `MemoryModal` — view, edit caption/story/date/place, add a personal note
+- Each partner's note is stored separately in `memory_notes` and displayed with their name
+- Soft-delete sends the memory to the bin (`deleted_at` timestamp set). It disappears from the page but is recoverable for 30 days
+
+### Search
+- Debounced (300ms) live search via Supabase `.ilike()` on `caption`, `place` and `memory_date`
+- Results include thumbnail (signed URL fetched on demand), caption, place and date
+- Clicking a result navigates to the page containing that memory and closes the modal
+
+### Timeline
+- All memories with a `memory_date` grouped client-side by year → month
+- Sorted newest year first, newest month first within each year
+- Undated memories shown at the bottom in a separate group
+- Clicking any thumbnail navigates to that page
+
+### On This Day
+- Filters memories where `month-day` matches today's date and `year < current year`
+- Shows years ago, caption, story excerpt and place for each match
+- Friendly empty state when nothing matches
+
+### Bin
+- Lists all memories where `deleted_at IS NOT NULL` and `deleted_at > now() - 30 days`
+- Shows days remaining before permanent deletion
+- Restore: sets `deleted_at = null` — memory reappears on its original page
+- Permanent delete: hard-deletes the row immediately
+
+### Backup
+- `GET /api/backup?albumId=...` — auth + membership check, then:
+  1. Fetches all chapters/pages/memories from the DB
+  2. Builds a JSON manifest with full metadata
+  3. Downloads every original file from the `originals` bucket using the service role client
+  4. Packages everything into a ZIP using JSZip
+  5. Streams the ZIP as a download with a dated filename
+
+---
+
+## Upload pipeline
+
+```
+User selects files
+       │
+       ▼
+validateFile()          ← type check (JPEG/PNG/WebP/HEIC/MP4/MOV/WebM) + 50 MB cap
+       │
+       ▼
+compressImage()         ← Canvas API: resize to max 1920px, re-encode as JPEG 82%
+makeThumbnail()         ← Canvas API: resize to max 400px, re-encode as JPEG 75%
+       │
+       ▼
+Insert memory row       ← Supabase browser client, gets back the memory UUID
+       │
+       ▼
+POST /api/upload        ← FormData: file + albumId + memoryId + kind (original|thumb)
+       │
+       ├── Auth check (server Supabase client)
+       ├── Membership check (album must have current user as member_a or member_b)
+       ├── sharp.rotate().withMetadata({}).jpeg()  ← strips EXIF/GPS, auto-rotates
+       └── service.storage.from(bucket).upload()   ← writes to private bucket
+       │
+       ▼
+Update memory row       ← set media_url, thumb_url, tilt
+       │
+       ▼
+onComplete callback     ← parent component updates local state, photo appears on page
+```
+
+Videos skip the Canvas compression step and the sharp step — they are uploaded as-is. Only the auth and membership checks apply.
+
+---
+
+## MCP & CLI tools
+
+These tools are configured and ready to use. Amazon Q can use them to control your browser, manage files, deploy and interact with GitHub on your behalf.
+
+| Tool | Version | Config location | What it enables |
+|---|---|---|---|
+| Playwright MCP | latest | `~/.aws/amazonq/mcp.json` | Open browser, navigate, click, fill forms, take screenshots |
+| Filesystem MCP | latest | `~/.aws/amazonq/mcp.json` | Read and write project files directly |
+| GitHub MCP | latest | `~/.aws/amazonq/mcp.json` | Create repos, push code, open PRs, manage issues |
+| Supabase CLI | 2.113 | System PATH | Run migrations, link to project, manage DB |
+| Vercel CLI | 58.4 | System PATH | Deploy, manage env vars, tail logs |
+
+### Activating GitHub MCP
+
+1. Go to [github.com/settings/tokens](https://github.com/settings/tokens) → Generate new token (classic)
+2. Select scopes: `repo`, `read:org`, `workflow`
+3. Copy the token
+4. Open `C:\Users\lordr\.aws\amazonq\mcp.json`
+5. Replace `<your_github_pat_here>` with your token
+6. Restart the Amazon Q chat panel in your IDE
+
+### Restarting MCP servers
+
+MCP servers load when Amazon Q starts. After any change to `mcp.json`, close and reopen the Amazon Q chat panel in your IDE.
+
+---
+
+## Development commands
+
+```bash
+npm run dev      # Start dev server at http://localhost:3000 with hot reload
+npm run build    # Production build — checks for TypeScript errors and build failures
+npm run start    # Start the production server locally (run build first)
+npm run lint     # ESLint via next lint
+```
+
+```bash
+vercel --prod              # Deploy to production
+vercel env pull .env.local # Pull env vars from Vercel to local
+vercel logs                # Tail production logs
+```
+
+```bash
+supabase login             # Authenticate Supabase CLI
+supabase link              # Link CLI to your Supabase project
+supabase db push           # Push local migrations to remote DB
+supabase db reset          # Reset local DB (destructive)
+```
+
+---
+
+## Estimated costs
+
+| Scenario | Supabase | Vercel | Total |
+|---|---|---|---|
+| Photos only, 2 users, under 1 GB storage | Free tier | Free (Hobby) | **$0/mo** |
+| Photos + occasional short videos, under 1 GB | Free tier | Free (Hobby) | **$0/mo** |
+| Regular video uploads, 1–100 GB storage | Pro — $25/mo | Free (Hobby) | **~$25/mo** |
+| Heavy video, 100+ GB storage | Pro + add-on storage | Free (Hobby) | **$25+/mo** |
+
+The free tier covers most couples who primarily share photos. The moment you start uploading videos regularly, Supabase Pro at $25/mo is the only upgrade you will need. Vercel stays free — two users generate negligible traffic.
