@@ -1,0 +1,104 @@
+import { createClient } from '@/lib/supabase/server'
+import { redirect, notFound } from 'next/navigation'
+import AlbumShell from './AlbumShell'
+
+export default async function AlbumPage({ params }: { params: Promise<{ albumId: string }> }) {
+  const { albumId } = await params
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/sign-in')
+
+  // Album + membership check
+  const { data: album } = await supabase
+    .from('albums')
+    .select('id, title, cloth_colour, cover_photo, member_a, member_b')
+    .eq('id', albumId)
+    .single()
+
+  if (!album || (album.member_a !== user.id && album.member_b !== user.id)) notFound()
+
+  // Member profiles
+  const { data: profiles } = await supabase
+    .from('profiles')
+    .select('id, display_name, avatar_url')
+    .in('id', [album.member_a, album.member_b])
+
+  const memberA = profiles?.find(p => p.id === album.member_a) ?? null
+  const memberB = profiles?.find(p => p.id === album.member_b) ?? null
+
+  // Chapters → pages → memories (non-deleted)
+  const { data: chaptersRaw } = await supabase
+    .from('chapters')
+    .select(`
+      id, title, position,
+      pages (
+        id, position, layout,
+        memories (
+          id, slot, caption, story, memory_date, place,
+          media_url, thumb_url, media_type, tilt, deleted_at, created_at
+        )
+      )
+    `)
+    .eq('album_id', albumId)
+    .is('deleted_at', null)
+    .order('position')
+
+  // Sort pages and filter deleted memories
+  const chapters = (chaptersRaw ?? []).map(c => ({
+    ...c,
+    pages: (c.pages ?? [])
+      .filter((p: any) => !p.deleted_at)
+      .sort((a: any, b: any) => a.position - b.position)
+      .map((p: any) => ({
+        ...p,
+        memories: (p.memories ?? []).filter((m: any) => !m.deleted_at),
+      })),
+  }))
+
+  // All memory IDs for notes fetch
+  const allMemoryIds = chapters
+    .flatMap(c => c.pages)
+    .flatMap(p => p.memories)
+    .map((m: any) => m.id)
+
+  const { data: notesRaw } = allMemoryIds.length > 0
+    ? await supabase
+        .from('memory_notes')
+        .select('id, memory_id, author_id, note')
+        .in('memory_id', allMemoryIds)
+    : { data: [] }
+
+  // Pre-generate signed URLs for thumb images (server-side, first load)
+  const memoriesWithThumbs = chapters
+    .flatMap(c => c.pages)
+    .flatMap(p => p.memories)
+    .filter((m: any) => m.thumb_url) as Array<{ id: string; thumb_url: string }>
+
+  const signedUrlEntries = await Promise.all(
+    memoriesWithThumbs.map(async m => {
+      const { data } = await supabase.storage.from('thumbs').createSignedUrl(m.thumb_url, 3600)
+      return [m.id, data?.signedUrl ?? ''] as [string, string]
+    })
+  )
+  const initialSignedUrls = Object.fromEntries(signedUrlEntries.filter(([, url]) => url))
+
+  // Cover photo signed URL
+  let coverUrl: string | null = null
+  if (album.cover_photo) {
+    const { data } = await supabase.storage.from('originals').createSignedUrl(album.cover_photo, 3600)
+    coverUrl = data?.signedUrl ?? null
+  }
+
+  return (
+    <AlbumShell
+      album={album}
+      memberA={memberA}
+      memberB={memberB}
+      currentUserId={user.id}
+      initialChapters={chapters as any}
+      initialNotes={notesRaw ?? []}
+      coverUrl={coverUrl}
+      initialSignedUrls={initialSignedUrls}
+    />
+  )
+}
