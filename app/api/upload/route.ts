@@ -8,6 +8,8 @@ import type { Database } from '@/lib/supabase/types'
 export const runtime = 'nodejs'
 export const maxDuration = 30
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
 export async function POST(req: NextRequest) {
   // Auth check
   const cookieStore = await cookies()
@@ -28,10 +30,18 @@ export async function POST(req: NextRequest) {
   const file = formData.get('file') as File | null
   const albumId = formData.get('albumId') as string | null
   const memoryId = formData.get('memoryId') as string | null
-  const kind = formData.get('kind') as 'original' | 'thumb' | null
+  const kind = formData.get('kind') as 'original' | 'thumb' | 'cover' | null
 
-  if (!file || !albumId || !memoryId || !kind) {
+  // A cover belongs to the album itself, not to a memory
+  if (!file || !albumId || !kind || (kind !== 'cover' && !memoryId)) {
     return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
+  }
+  if (!['original', 'thumb', 'cover'].includes(kind) || (memoryId && !UUID.test(memoryId))) {
+    return NextResponse.json({ error: 'Invalid fields' }, { status: 400 })
+  }
+  // Videos go straight from the browser to storage
+  if (!file.type.startsWith('image/')) {
+    return NextResponse.json({ error: 'Only images can be uploaded here' }, { status: 415 })
   }
 
   // Verify album membership
@@ -50,47 +60,25 @@ export async function POST(req: NextRequest) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 
-  const isVideo = file.type.startsWith('video/')
-  const bucket = kind === 'original' ? 'originals' : 'thumbs'
-  const ext = isVideo ? getVideoExt(file.type) : 'jpg'
-  const path = `${albumId}/${memoryId}/${kind}.${ext}`
+  const bucket = kind === 'thumb' ? 'thumbs' : 'originals'
+  const path = kind === 'cover'
+    ? `${albumId}/cover/original.jpg`
+    : `${albumId}/${memoryId}/${kind}.jpg`
 
-  let uploadBuffer: Buffer
-  let contentType: string
-
-  if (isVideo) {
-    // Videos: pass through as-is (no server compression)
-    const arrayBuffer = await file.arrayBuffer()
-    uploadBuffer = Buffer.from(arrayBuffer)
-    contentType = file.type
-  } else {
-    // Images: strip EXIF via sharp, re-encode as JPEG
-    const arrayBuffer = await file.arrayBuffer()
-    const inputBuffer = Buffer.from(arrayBuffer)
-
-    uploadBuffer = await sharp(inputBuffer)
-      .rotate()           // auto-rotate from EXIF orientation
-      // sharp drops all metadata (GPS, camera) by default. Don't add
-      // .withMetadata() here: it keeps the original EXIF.
-      .jpeg({ quality: kind === 'thumb' ? 75 : 88, mozjpeg: true })
-      .toBuffer()
-
-    contentType = 'image/jpeg'
-  }
+  const uploadBuffer = await sharp(Buffer.from(await file.arrayBuffer()))
+    .rotate()           // auto-rotate from EXIF orientation
+    // sharp drops all metadata (GPS, camera) by default. Don't add
+    // .withMetadata() here: it keeps the original EXIF.
+    .jpeg({ quality: kind === 'thumb' ? 75 : 88, mozjpeg: true })
+    .toBuffer()
 
   const { error: uploadError } = await service.storage
     .from(bucket)
-    .upload(path, uploadBuffer, { contentType, upsert: true })
+    .upload(path, uploadBuffer, { contentType: 'image/jpeg', upsert: true })
 
   if (uploadError) {
     return NextResponse.json({ error: uploadError.message }, { status: 500 })
   }
 
   return NextResponse.json({ path, bucket })
-}
-
-function getVideoExt(mimeType: string): string {
-  if (mimeType === 'video/quicktime') return 'mov'
-  if (mimeType === 'video/webm') return 'webm'
-  return 'mp4'
 }

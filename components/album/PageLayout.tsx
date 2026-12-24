@@ -4,20 +4,9 @@ import { useState } from 'react'
 import MemoryModal from './MemoryModal'
 import Uploader from '@/components/upload/Uploader'
 import type { UploadItem } from '@/components/upload/useUploader'
+import type { Memory, Note, PageData } from '@/lib/album/types'
 
-interface Note { id: string; author_id: string; note: string }
-interface Memory {
-  id: string; slot: number; caption: string | null; story: string | null
-  memory_date: string | null; place: string | null
-  media_url: string | null; thumb_url: string | null
-  media_type: 'photo' | 'video' | null; tilt: number; deleted_at: string | null
-}
 interface Profile { id: string; display_name: string; avatar_url: string | null }
-interface PageData {
-  id: string; layout: 'single' | 'two' | 'three' | 'four'
-  memories: Memory[]
-}
-
 interface Props {
   page: PageData
   albumId: string
@@ -29,6 +18,7 @@ interface Props {
   onMemoryUpdated: (memoryId: string, patch: Partial<Memory>) => void
   onMemoryDeleted: (memoryId: string) => void
   onMemoryAdded: (memory: Memory) => void
+  onNoteSaved: (note: Note) => void
 }
 
 // Grid configs per layout
@@ -43,7 +33,7 @@ const SLOT_COUNTS: Record<string, number> = { single: 1, two: 2, three: 3, four:
 
 export default function PageLayout({
   page, albumId, memberA, memberB, currentUserId,
-  notesByMemory, signedUrls, onMemoryUpdated, onMemoryDeleted, onMemoryAdded,
+  notesByMemory, signedUrls, onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onNoteSaved,
 }: Props) {
   const [selectedMemory, setSelectedMemory] = useState<Memory | null>(null)
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null)
@@ -54,6 +44,7 @@ export default function PageLayout({
   function handleUploadComplete(item: UploadItem, slot: number) {
     const newMemory: Memory = {
       id: item.id,
+      page_id: page.id,
       slot,
       caption: null, story: null, memory_date: null, place: null,
       media_url: item.originalPath,
@@ -68,7 +59,7 @@ export default function PageLayout({
 
   return (
     <>
-      <div className={`grid ${SLOT_GRIDS[page.layout]} gap-3 h-full p-4`}>
+      <div className={`grid ${SLOT_GRIDS[page.layout]} gap-3 w-full h-full p-4`}>
         {slots.map(slot => {
           const memory = page.memories.find(m => m.slot === slot && !m.deleted_at)
 
@@ -140,6 +131,7 @@ export default function PageLayout({
             onMemoryUpdated(selectedMemory.id, patch)
             setSelectedMemory(m => m ? { ...m, ...patch } : null)
           }}
+          onNoteSaved={onNoteSaved}
           onDeleted={() => {
             onMemoryDeleted(selectedMemory.id)
             setSelectedMemory(null)
@@ -165,20 +157,18 @@ function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl:
       >
         {/* Print border */}
         <div className="w-full h-full shadow-print rounded-sm overflow-hidden bg-white p-1.5">
-          {signedUrl ? (
-            memory.media_type === 'video' ? (
-              <div className="w-full h-full bg-ink/10 flex items-center justify-center rounded-sm">
-                <svg className="w-8 h-8 text-ink/40" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </div>
-            ) : (
-              <img
-                src={signedUrl}
-                alt={memory.caption ?? 'Memory photo'}
-                className="w-full h-full object-cover rounded-sm"
-              />
-            )
+          {memory.media_type === 'video' ? (
+            <div className="w-full h-full bg-ink/10 flex items-center justify-center rounded-sm">
+              <svg className="w-8 h-8 text-ink/40" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </div>
+          ) : signedUrl ? (
+            <img
+              src={signedUrl}
+              alt={memory.caption ?? 'Memory photo'}
+              className="w-full h-full object-cover rounded-sm"
+            />
           ) : (
             <div className="w-full h-full bg-fold/30 rounded-sm flex items-center justify-center">
               <svg className="w-6 h-6 text-ink/20" fill="none" stroke="currentColor" viewBox="0 0 24 24">

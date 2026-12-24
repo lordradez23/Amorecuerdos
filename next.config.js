@@ -10,6 +10,13 @@ const nextConfig = {
     ],
   },
   serverExternalPackages: ['sharp'],
+  // Old pages, now part of the album
+  async redirects() {
+    return [
+      { source: '/add-partner', destination: '/', permanent: false },
+      { source: '/invite/:token', destination: '/', permanent: false },
+    ]
+  },
 }
 
 module.exports = nextConfig

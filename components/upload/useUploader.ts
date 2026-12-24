@@ -103,15 +103,26 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
       updateItem(id, { status: 'uploading', progress: 20 })
 
       // Upload original
-      const origForm = new FormData()
-      origForm.append('file', new File([originalBlob], file.name, { type: isImage ? 'image/jpeg' : file.type }))
-      origForm.append('albumId', albumId)
-      origForm.append('memoryId', memoryId)
-      origForm.append('kind', 'original')
+      let originalPath: string
+      if (isImage) {
+        const origForm = new FormData()
+        origForm.append('file', new File([originalBlob], file.name, { type: 'image/jpeg' }))
+        origForm.append('albumId', albumId)
+        origForm.append('memoryId', memoryId)
+        origForm.append('kind', 'original')
 
-      const origRes = await fetch('/api/upload', { method: 'POST', body: origForm, signal: abort.signal })
-      if (!origRes.ok) throw new Error((await origRes.json()).error ?? 'Upload failed')
-      const { path: originalPath } = await origRes.json()
+        const origRes = await fetch('/api/upload', { method: 'POST', body: origForm, signal: abort.signal })
+        if (!origRes.ok) throw new Error((await origRes.json()).error ?? 'Upload failed')
+        originalPath = (await origRes.json()).path
+      } else {
+        // Straight to storage: Vercel rejects request bodies over 4.5 MB
+        originalPath = `${albumId}/${memoryId}/original.${videoExtension(file.type)}`
+        const { error } = await supabase.storage
+          .from('originals')
+          .upload(originalPath, file, { contentType: file.type })
+        if (error) throw error
+        if (abort.signal.aborted) throw new DOMException('Cancelled', 'AbortError')
+      }
 
       updateItem(id, { progress: 65 })
 
@@ -133,15 +144,18 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
       updateItem(id, { progress: 90 })
 
       // Update memory row with paths
-      await supabase.from('memories').update({
+      const { error: updateError } = await supabase.from('memories').update({
         media_url: originalPath,
         thumb_url: thumbPath,
         tilt: parseFloat((Math.random() * 6 - 3).toFixed(2)),
       }).eq('id', memoryId)
+      if (updateError) throw updateError
 
       updateItem(id, { status: 'done', progress: 100, originalPath, thumbPath })
       onComplete({ ...item, id: memoryId, status: 'done', originalPath, thumbPath })
     } catch (err: any) {
+      // Don't leave an empty memory in the slot; a retry creates a new one
+      await supabase.from('memories').delete().eq('id', memoryId)
       if (err.name === 'AbortError') return
       updateItem(id, { status: 'error', error: err.message ?? 'Upload failed. Tap to retry.' })
     } finally {
@@ -168,4 +182,10 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
   }
 
   return { items, upload, retry, cancel, clear }
+}
+
+function videoExtension(mimeType: string): string {
+  if (mimeType === 'video/quicktime') return 'mov'
+  if (mimeType === 'video/webm') return 'webm'
+  return 'mp4'
 }

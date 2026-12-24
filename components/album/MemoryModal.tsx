@@ -1,17 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Modal from '@/components/ui/Modal'
 import Field from '@/components/ui/Field'
 import { createClient } from '@/lib/supabase/client'
+import type { Memory, Note } from '@/lib/album/types'
 
-interface Note { id: string; author_id: string; note: string }
-interface Memory {
-  id: string; caption: string | null; story: string | null
-  memory_date: string | null; place: string | null
-  media_url: string | null; thumb_url: string | null; media_type: 'photo' | 'video' | null
-  tilt: number
-}
 interface Profile { id: string; display_name: string }
 
 interface Props {
@@ -24,12 +18,13 @@ interface Props {
   open: boolean
   onClose: () => void
   onUpdated: (m: Partial<Memory>) => void
+  onNoteSaved: (note: Note) => void
   onDeleted: () => void
 }
 
 export default function MemoryModal({
   memory, notes, memberA, memberB, currentUserId,
-  signedUrl, open, onClose, onUpdated, onDeleted,
+  signedUrl, open, onClose, onUpdated, onNoteSaved, onDeleted,
 }: Props) {
   const supabase = createClient()
   const [editing, setEditing] = useState(false)
@@ -41,6 +36,22 @@ export default function MemoryModal({
   const [myNote, setMyNote] = useState(notes.find(n => n.author_id === currentUserId)?.note ?? '')
   const [savingNote, setSavingNote] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [error, setError] = useState('')
+  const [fullUrl, setFullUrl] = useState<string | null>(null)
+
+  // Pages only load thumbnails, so fetch the full photo or video on opening
+  useEffect(() => {
+    if (!memory.media_url) return
+    let current = true
+    fetch(`/api/signed-url?bucket=originals&path=${encodeURIComponent(memory.media_url)}`)
+      .then(res => (res.ok ? res.json() : Promise.reject()))
+      .then(({ url }) => { if (current) setFullUrl(url) })
+      .catch(() => { if (current) setError('Could not load the full-size version.') })
+    return () => { current = false }
+  }, [memory.media_url])
+
+  const isVideo = memory.media_type === 'video'
+  const mediaUrl = fullUrl ?? (isVideo ? null : signedUrl)
 
   function authorName(authorId: string) {
     if (memberA?.id === authorId) return memberA.display_name
@@ -51,25 +62,33 @@ export default function MemoryModal({
   async function saveMemory() {
     setSaving(true)
     const update = { caption: caption || null, story: story || null, memory_date: date || null, place: place || null }
-    await supabase.from('memories').update(update).eq('id', memory.id)
-    onUpdated(update)
+    setError('')
+    const { error } = await supabase.from('memories').update(update).eq('id', memory.id)
     setSaving(false)
+    if (error) { setError(error.message); return }
+    onUpdated(update)
     setEditing(false)
   }
 
   async function saveNote() {
     setSavingNote(true)
-    const existing = notes.find(n => n.author_id === currentUserId)
-    if (existing) {
-      await supabase.from('memory_notes').update({ note: myNote, updated_at: new Date().toISOString() }).eq('id', existing.id)
-    } else {
-      await supabase.from('memory_notes').insert({ memory_id: memory.id, author_id: currentUserId, note: myNote })
-    }
+    setError('')
+    const { data, error } = await supabase
+      .from('memory_notes')
+      .upsert(
+        { memory_id: memory.id, author_id: currentUserId, note: myNote, updated_at: new Date().toISOString() },
+        { onConflict: 'memory_id,author_id' }
+      )
+      .select('id, author_id, note, memory_id')
+      .single()
     setSavingNote(false)
+    if (error) { setError(error.message); return }
+    onNoteSaved(data)
   }
 
   async function softDelete() {
-    await supabase.from('memories').update({ deleted_at: new Date().toISOString() }).eq('id', memory.id)
+    const { error } = await supabase.from('memories').update({ deleted_at: new Date().toISOString() }).eq('id', memory.id)
+    if (error) { setError(error.message); return }
     onDeleted()
     onClose()
   }
@@ -80,15 +99,17 @@ export default function MemoryModal({
     <Modal open={open} onClose={onClose} size="lg">
       <div className="flex flex-col gap-5">
         {/* Media */}
-        {signedUrl && (
+        {mediaUrl && (
           <div className="rounded-xl overflow-hidden bg-fold/20 max-h-72 flex items-center justify-center">
-            {memory.media_type === 'video' ? (
-              <video src={signedUrl} controls className="max-h-72 w-full object-contain" />
+            {isVideo ? (
+              <video src={mediaUrl} controls className="max-h-72 w-full object-contain" />
             ) : (
-              <img src={signedUrl} alt={memory.caption ?? 'Memory'} className="max-h-72 w-full object-contain" />
+              <img src={mediaUrl} alt={memory.caption ?? 'Memory'} className="max-h-72 w-full object-contain" />
             )}
           </div>
         )}
+
+        {error && <p role="alert" className="font-nunito text-sm text-red-600">{error}</p>}
 
         {/* View mode */}
         {!editing ? (

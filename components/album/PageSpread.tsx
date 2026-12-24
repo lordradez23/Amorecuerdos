@@ -2,19 +2,9 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import PageLayout from './PageLayout'
+import type { Memory, Note, PageData } from '@/lib/album/types'
 
-interface Note { id: string; author_id: string; note: string }
-interface Memory {
-  id: string; slot: number; caption: string | null; story: string | null
-  memory_date: string | null; place: string | null
-  media_url: string | null; thumb_url: string | null
-  media_type: 'photo' | 'video' | null; tilt: number; deleted_at: string | null
-}
 interface Profile { id: string; display_name: string; avatar_url: string | null }
-interface PageData {
-  id: string; layout: 'single' | 'two' | 'three' | 'four'; memories: Memory[]
-}
-
 interface Props {
   pages: PageData[]
   currentIndex: number
@@ -28,34 +18,47 @@ interface Props {
   onMemoryUpdated: (pageId: string, memoryId: string, patch: Partial<Memory>) => void
   onMemoryDeleted: (pageId: string, memoryId: string) => void
   onMemoryAdded: (pageId: string, memory: Memory) => void
+  onNoteSaved: (note: Note) => void
 }
 
 export default function PageSpread({
   pages, currentIndex, albumId, memberA, memberB, currentUserId,
   notesByMemory, signedUrls, onNavigate,
-  onMemoryUpdated, onMemoryDeleted, onMemoryAdded,
+  onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onNoteSaved,
 }: Props) {
   const [turning, setTurning] = useState<'left' | 'right' | null>(null)
+  // Pages on screen at once: two on desktop, one on a phone
+  const [step, setStep] = useState(2)
   const touchStartX = useRef<number | null>(null)
 
   const leftPage = pages[currentIndex] ?? null
   const rightPage = pages[currentIndex + 1] ?? null
   const canPrev = currentIndex > 0
-  const canNext = currentIndex + 2 < pages.length || currentIndex + 1 < pages.length
+  const canNext = currentIndex + step < pages.length
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)')
+    const update = () => setStep(desktop.matches ? 2 : 1)
+    update()
+    desktop.addEventListener('change', update)
+    return () => desktop.removeEventListener('change', update)
+  }, [])
 
   const navigate = useCallback((dir: 'prev' | 'next') => {
     if (dir === 'prev' && !canPrev) return
     if (dir === 'next' && !canNext) return
     setTurning(dir === 'next' ? 'right' : 'left')
     setTimeout(() => {
-      onNavigate(dir === 'next' ? currentIndex + 2 : Math.max(0, currentIndex - 2))
+      onNavigate(dir === 'next' ? currentIndex + step : Math.max(0, currentIndex - step))
       setTurning(null)
     }, 350)
-  }, [canPrev, canNext, currentIndex, onNavigate])
+  }, [canPrev, canNext, currentIndex, step, onNavigate])
 
   // Keyboard navigation
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      // Arrow keys belong to the text field or modal while one is in use
+      if ((e.target as Element).closest?.('input, textarea') || document.querySelector('[role=dialog]')) return
       if (e.key === 'ArrowRight') navigate('next')
       if (e.key === 'ArrowLeft') navigate('prev')
     }
@@ -116,6 +119,7 @@ export default function PageSpread({
                 onMemoryUpdated={(mid, patch) => onMemoryUpdated(leftPage.id, mid, patch)}
                 onMemoryDeleted={mid => onMemoryDeleted(leftPage.id, mid)}
                 onMemoryAdded={m => onMemoryAdded(leftPage.id, m)}
+                onNoteSaved={onNoteSaved}
               />
             ) : (
               <EmptyPage />
@@ -141,6 +145,7 @@ export default function PageSpread({
                 onMemoryUpdated={(mid, patch) => onMemoryUpdated(rightPage.id, mid, patch)}
                 onMemoryDeleted={mid => onMemoryDeleted(rightPage.id, mid)}
                 onMemoryAdded={m => onMemoryAdded(rightPage.id, m)}
+                onNoteSaved={onNoteSaved}
               />
             ) : (
               <EmptyPage />
@@ -163,6 +168,7 @@ export default function PageSpread({
               onMemoryUpdated={(mid, patch) => onMemoryUpdated(leftPage.id, mid, patch)}
               onMemoryDeleted={mid => onMemoryDeleted(leftPage.id, mid)}
               onMemoryAdded={m => onMemoryAdded(leftPage.id, m)}
+              onNoteSaved={onNoteSaved}
             />
           ) : <EmptyPage />}
         </div>
@@ -183,7 +189,7 @@ export default function PageSpread({
         </button>
 
         <span className="font-nunito text-xs text-ink/30">
-          {currentIndex + 1}–{Math.min(currentIndex + 2, pages.length)} of {pages.length}
+          {currentIndex + 1}{step === 2 && currentIndex + 1 < pages.length && `–${currentIndex + 2}`} of {pages.length}
         </span>
 
         <button

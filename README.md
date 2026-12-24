@@ -134,7 +134,7 @@ Amorecuerdos/
 │   │   ├── ChapterSidebar.tsx      ← Chapter/page navigation + add/rename/delete
 │   │   ├── PartnerModal.tsx        ← Find a partner, send / accept / decline requests
 │   │   ├── MemoryModal.tsx         ← View/edit memory — caption, story, date, place, notes
-│   │   ├── SearchModal.tsx         ← Live search across captions, places, dates
+│   │   ├── SearchModal.tsx         ← Live search across captions, stories, places, dates
 │   │   ├── TimelineModal.tsx       ← Memories grouped by year → month
 │   │   ├── OnThisDayModal.tsx      ← Memories from same calendar date in past years
 │   │   └── BinModal.tsx            ← Soft-deleted items — restore or permanently delete
@@ -457,8 +457,8 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Soft-delete sends the memory to the bin (`deleted_at` timestamp set). It disappears from the page but is recoverable for 30 days
 
 ### Search
-- Debounced (300ms) live search via Supabase `.ilike()` on `caption`, `place` and `memory_date`
-- Results include thumbnail (signed URL fetched on demand), caption, place and date
+- Live search over the loaded album: caption, story, place and date ("2025", "december", "2025-12-24")
+- Results include thumbnail, caption, place and date
 - Clicking a result navigates to the page containing that memory and closes the modal
 
 ### Timeline
@@ -504,7 +504,7 @@ makeThumbnail()         ← Canvas API: resize to max 400px, re-encode as JPEG 7
 Insert memory row       ← Supabase browser client, gets back the memory UUID
        │
        ▼
-POST /api/upload        ← FormData: file + albumId + memoryId + kind (original|thumb)
+POST /api/upload        ← FormData: file + albumId + memoryId + kind (original|thumb|cover)
        │
        ├── Auth check (server Supabase client)
        ├── Membership check (album must have current user as member_a or member_b)
@@ -518,7 +518,11 @@ Update memory row       ← set media_url, thumb_url, tilt
 onComplete callback     ← parent component updates local state, photo appears on page
 ```
 
-Videos skip the Canvas compression step and the sharp step — they are uploaded as-is. Only the auth and membership checks apply.
+Videos skip all of this. The browser uploads them as they are, straight to the `originals` bucket, because Vercel rejects request bodies over 4.5 MB. The storage policy checks album membership.
+
+If an upload fails or is cancelled, its memory row is deleted so the slot stays free.
+
+The cover photo is stored at `{album_id}/cover/original.jpg`.
 
 ---
 

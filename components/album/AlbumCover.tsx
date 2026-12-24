@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { CLOTH_COLOURS } from '@/lib/utils/clothColours'
-import Uploader from '@/components/upload/Uploader'
-import type { UploadItem } from '@/components/upload/useUploader'
+import { ACCEPTED_IMAGE_TYPES, validateFile, validationErrorMessage } from '@/lib/utils/fileValidation'
+import { compressImage } from '@/lib/utils/imageCompression'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Album {
@@ -23,12 +24,15 @@ interface Props {
 }
 
 export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter, partnerLabel, onPartner }: Props) {
+  const router = useRouter()
   const supabase = createClient()
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(album.title)
   const [colour, setColour] = useState(album.cloth_colour)
   const [localCoverUrl, setLocalCoverUrl] = useState(coverUrl)
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [error, setError] = useState('')
 
   const nameA = memberA?.display_name ?? ''
   const nameB = memberB?.display_name ?? ''
@@ -56,15 +60,48 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
 
   async function save() {
     setSaving(true)
-    await supabase.from('albums').update({ title, cloth_colour: colour }).eq('id', album.id)
+    setError('')
+    const { error } = await supabase.from('albums').update({ title, cloth_colour: colour }).eq('id', album.id)
     setSaving(false)
+    if (error) { setError(error.message); return }
+    setEditing(false)
+    router.refresh()
+  }
+
+  function cancel() {
+    setTitle(album.title)
+    setColour(album.cloth_colour)
+    setError('')
     setEditing(false)
   }
 
-  function handleCoverUploaded(item: UploadItem) {
-    if (item.originalPath) {
-      supabase.from('albums').update({ cover_photo: item.originalPath }).eq('id', album.id)
-      setLocalCoverUrl(item.previewUrl)
+  async function handleCoverPicked(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const invalid = validateFile(file)
+    if (invalid) { setError(validationErrorMessage(invalid)); return }
+
+    setUploading(true)
+    setError('')
+    try {
+      const photo = await compressImage(file)
+      const form = new FormData()
+      form.append('file', new File([photo], 'cover.jpg', { type: 'image/jpeg' }))
+      form.append('albumId', album.id)
+      form.append('kind', 'cover')
+      const res = await fetch('/api/upload', { method: 'POST', body: form })
+      const body = await res.json()
+      if (!res.ok) throw new Error(body.error)
+
+      const { error } = await supabase.from('albums').update({ cover_photo: body.path }).eq('id', album.id)
+      if (error) throw error
+      setLocalCoverUrl(URL.createObjectURL(photo))
+      router.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not upload the cover photo.')
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -133,9 +170,13 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
               ))}
             </div>
             <div className="text-xs text-white/60 font-nunito text-center mb-1">Cover photo</div>
-            <Uploader albumId={album.id} pageId="cover" slot={0} onComplete={handleCoverUploaded} />
+            <label className={`btn-ghost bg-white/10 text-white hover:bg-white/20 text-center cursor-pointer focus-within:ring-2 focus-within:ring-white ${uploading ? 'opacity-50 pointer-events-none' : ''}`}>
+              {uploading ? 'Uploading…' : localCoverUrl ? 'Change photo' : 'Choose photo'}
+              <input type="file" accept={ACCEPTED_IMAGE_TYPES.join(',')} onChange={handleCoverPicked} disabled={uploading} className="sr-only" />
+            </label>
+            {error && <p role="alert" className="font-nunito text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
             <div className="flex gap-2 mt-1">
-              <button onClick={() => setEditing(false)} className="flex-1 btn-ghost bg-white/10 text-white hover:bg-white/20">Cancel</button>
+              <button onClick={cancel} className="flex-1 btn-ghost bg-white/10 text-white hover:bg-white/20">Cancel</button>
               <button onClick={save} disabled={saving} className="flex-1 btn-primary">{saving ? 'Saving…' : 'Save'}</button>
             </div>
           </div>

@@ -53,7 +53,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
       pages (
         id, position, layout,
         memories (
-          id, slot, caption, story, memory_date, place,
+          id, page_id, slot, caption, story, memory_date, place,
           media_url, thumb_url, media_type, tilt, deleted_at, created_at
         )
       )

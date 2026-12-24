@@ -11,14 +11,13 @@ import OnThisDayModal from '@/components/album/OnThisDayModal'
 import BinModal from '@/components/album/BinModal'
 import PartnerModal, { type PartnerRequest } from '@/components/album/PartnerModal'
 import SignOutButton from '@/components/auth/SignOutButton'
-import type { Chapter, Memory } from '@/lib/album/types'
+import type { Chapter, Memory, Note } from '@/lib/album/types'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Album {
   id: string; title: string; cloth_colour: string
   cover_photo: string | null; member_a: string; member_b: string | null
 }
-interface Note { id: string; author_id: string; note: string; memory_id: string }
 
 interface Props {
   album: Album
@@ -59,6 +58,11 @@ export default function AlbumShell({
     notesByMemory[n.memory_id].push(n)
   })
 
+  // On a phone the sidebar covers the page, so start with it closed
+  useEffect(() => {
+    if (isPhone()) setSidebarOpen(false)
+  }, [])
+
   // Fetch signed URLs for any memory missing one
   useEffect(() => {
     const missing = allPages
@@ -80,24 +84,17 @@ export default function AlbumShell({
     })
   }, [chapters])
 
-  async function fetchSignedUrl(memoryId: string, thumbUrl: string): Promise<string> {
-    if (signedUrls[memoryId]) return signedUrls[memoryId]
-    const res = await fetch(`/api/signed-url?bucket=thumbs&path=${encodeURIComponent(thumbUrl)}`)
-    if (!res.ok) return ''
-    const { url } = await res.json()
-    setSignedUrls(prev => ({ ...prev, [memoryId]: url }))
-    return url
-  }
-
   function handleNavigateToPage(pageId: string) {
     const idx = allPages.findIndex(p => p.id === pageId)
     if (idx !== -1) { setCurrentPageIndex(idx); setPanel(null) }
+    if (isPhone()) setSidebarOpen(false)
   }
 
   function handlePageAdded(next: Chapter[], pageId: string) {
     setChapters(next)
     // Look the page up in `next`: allPages is still the list from before the add
     setCurrentPageIndex(next.flatMap(c => c.pages).findIndex(p => p.id === pageId))
+    if (isPhone()) setSidebarOpen(false)
   }
 
   function handleMemoryUpdated(pageId: string, memoryId: string, patch: Partial<Memory>) {
@@ -124,7 +121,18 @@ export default function AlbumShell({
     })))
   }
 
+  function handleNoteSaved(note: Note) {
+    setNotes(prev => [...prev.filter(n => n.id !== note.id), note])
+  }
+
   function handleRestored(memoryId: string) {
+    // Notes are only loaded for memories that weren't in the bin
+    supabase
+      .from('memory_notes')
+      .select('id, memory_id, author_id, note')
+      .eq('memory_id', memoryId)
+      .then(({ data }) => data?.forEach(handleNoteSaved))
+
     // Re-fetch the restored memory from DB and add it back
     supabase
       .from('memories')
@@ -133,7 +141,10 @@ export default function AlbumShell({
       .single()
       .then(({ data }) => {
         if (!data) return
-        handleMemoryUpdated(data.page_id, memoryId, { deleted_at: null })
+        // Binned before this page loaded, so it isn't in the album state yet
+        const known = allPages.some(p => p.memories.some(m => m.id === memoryId))
+        if (known) handleMemoryUpdated(data.page_id, memoryId, { deleted_at: null })
+        else handleMemoryAdded(data.page_id, data)
       })
   }
 
@@ -179,8 +190,8 @@ export default function AlbumShell({
   return (
     <div className="h-screen flex flex-col bg-page overflow-hidden">
       {/* Top bar */}
-      <header className="flex items-center justify-between px-4 py-2 border-b border-fold/60 bg-white/80 backdrop-blur-sm z-10 flex-shrink-0">
-        <div className="flex items-center gap-2">
+      <header className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 px-2 sm:px-4 py-2 border-b border-fold/60 bg-white/80 backdrop-blur-sm z-10 flex-shrink-0">
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0">
           <button
             onClick={() => setSidebarOpen(o => !o)}
             className="p-1.5 rounded-lg hover:bg-fold/40 transition-colors"
@@ -190,13 +201,13 @@ export default function AlbumShell({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
             </svg>
           </button>
-          <button onClick={() => setShowCover(true)} className="font-newsreader text-lg text-ink hover:text-plum transition-colors">
+          <button onClick={() => setShowCover(true)} className="font-newsreader text-lg text-ink hover:text-plum transition-colors truncate">
             {album.title}
           </button>
         </div>
 
         {/* Feature icons */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center sm:gap-1 flex-shrink-0 ml-auto">
           {!album.member_b && (
             <button
               onClick={() => setPanel('partner')}
@@ -232,9 +243,9 @@ export default function AlbumShell({
       </header>
 
       {/* Body */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="relative flex flex-1 overflow-hidden">
         {sidebarOpen && (
-          <aside className="w-52 flex-shrink-0 border-r border-fold/60 bg-page p-4 overflow-y-auto">
+          <aside className="absolute inset-y-0 left-0 z-20 w-64 shadow-xl md:static md:w-52 md:shadow-none flex-shrink-0 border-r border-fold/60 bg-page p-4 overflow-y-auto">
             <ChapterSidebar
               albumId={album.id}
               chapters={chapters}
@@ -259,30 +270,30 @@ export default function AlbumShell({
           onMemoryUpdated={handleMemoryUpdated}
           onMemoryDeleted={handleMemoryDeleted}
           onMemoryAdded={handleMemoryAdded}
+          onNoteSaved={handleNoteSaved}
         />
       </div>
 
       {/* Panels */}
       {partnerModal}
       <SearchModal
-        albumId={album.id}
+        memories={allMemories}
         open={panel === 'search'}
         onClose={() => setPanel(null)}
         onNavigateToPage={handleNavigateToPage}
         signedUrls={signedUrls}
-        onNeedSignedUrl={fetchSignedUrl}
       />
       <TimelineModal
         open={panel === 'timeline'}
         onClose={() => setPanel(null)}
-        memories={allMemories as any}
+        memories={allMemories}
         signedUrls={signedUrls}
         onNavigateToPage={handleNavigateToPage}
       />
       <OnThisDayModal
         open={panel === 'onthisday'}
         onClose={() => setPanel(null)}
-        memories={allMemories as any}
+        memories={allMemories}
         signedUrls={signedUrls}
         onNavigateToPage={handleNavigateToPage}
       />
@@ -294,6 +305,10 @@ export default function AlbumShell({
       />
     </div>
   )
+}
+
+function isPhone() {
+  return !window.matchMedia('(min-width: 768px)').matches
 }
 
 function NavIcon({
