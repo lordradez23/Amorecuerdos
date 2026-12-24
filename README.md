@@ -1,4 +1,4 @@
-# Our Pages — Amorecuerdos
+# Amorecuerdos
 
 > A private, shared digital photo album built for exactly two people. No feeds, no followers, no public profiles — just you and your partner filling a book together.
 
@@ -27,7 +27,7 @@
 
 ## What this is
 
-Our Pages is a scrapbook app styled after a physical photo album. Each person gets their own album when they sign up. Once they connect by username, the two albums are combined into one they share — structured into chapters, pages and memories.
+Amorecuerdos is a scrapbook app styled after a physical photo album. Each person gets their own album when they sign up. Once they connect by username, the two albums are combined into one they share — structured into chapters, pages and memories.
 
 Every photo sits inside a white print border with photo corners and a slight random tilt. Captions are written in a handwriting font. Pages turn with a gentle animation. On desktop you see a two-page spread with a centre fold shadow; on mobile you see one page at a time and swipe to turn.
 
@@ -163,7 +163,8 @@ Amorecuerdos/
 │       ├── 003_stage3_bin.sql      ← Bin view + purge_bin() function
 │       ├── 004_private_for_two.sql ← Sign-up allowlist, tighter access
 │       ├── 005_solo_albums.sql     ← Album at sign-up, partner search, combining albums
-│       └── 006_live_updates.sql    ← Live updates between the two of you
+│       ├── 006_live_updates.sql    ← Live updates between the two of you
+│       └── 007_album_name.sql      ← New albums are called Amorecuerdos
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -303,6 +304,7 @@ supabase/migrations/003_stage3_bin.sql     ← Run third
 supabase/migrations/004_private_for_two.sql ← Run fourth
 supabase/migrations/005_solo_albums.sql    ← Run fifth
 supabase/migrations/006_live_updates.sql   ← Run sixth
+supabase/migrations/007_album_name.sql     ← Run seventh
 ```
 
 The second file also creates the three private storage buckets.

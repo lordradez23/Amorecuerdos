@@ -27,7 +27,7 @@ export default function UpdatePasswordPage() {
   return (
     <main className="min-h-screen bg-page flex items-center justify-center p-4">
       <div className="w-full max-w-sm animate-fade-in">
-        <h1 className="font-newsreader text-4xl text-ink text-center mb-8">Our Pages</h1>
+        <h1 className="font-newsreader text-4xl text-ink text-center mb-8">Amorecuerdos</h1>
         <div className="card">
           <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
             <p className="font-newsreader text-xl text-ink">Choose a new password</p>

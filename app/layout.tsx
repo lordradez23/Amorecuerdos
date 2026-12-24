@@ -4,9 +4,9 @@ import './fonts/fonts.css'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Our Pages',
+  title: 'Amorecuerdos',
   description: 'A private photo album for two.',
-  icons: { apple: '/apple-icon.png' },
+  icons: { apple: '/album-apple.png' },
 }
 
 export const viewport: Viewport = { themeColor: '#6B4A64' }

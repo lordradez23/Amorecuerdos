@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
   return new NextResponse(stream, {
     headers: {
       'Content-Type': 'application/zip',
-      'Content-Disposition': `attachment; filename="our-pages-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
+      'Content-Disposition': `attachment; filename="amorecuerdos-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
     },
   })
 }
