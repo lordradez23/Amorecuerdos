@@ -82,19 +82,18 @@ Browser
   │
   └── API Routes (/api/upload, /api/signed-url, /api/backup)
         └── Auth check → membership check → business logic
-            Upload route uses service role client to bypass RLS for storage writes
-            Backup route streams a ZIP using JSZip + service role storage downloads
+            Upload route writes to storage as the signed-in user, under the storage policies
+            Backup route streams a ZIP using JSZip, downloading as the signed-in user
 ```
 
-### Two Supabase clients
+### Supabase clients
 
 | Client | File | Used in | Auth method |
 |---|---|---|---|
 | Browser client | `lib/supabase/client.ts` | Client components | Session cookie |
 | Server client | `lib/supabase/server.ts` | Server components, route handlers | Cookie store via `next/headers` |
-| Service client | Inline in API routes | Storage writes only | `SUPABASE_SERVICE_ROLE_KEY` |
 
-The service role client is never imported in any client component. It only lives inside `/api/` route handlers.
+The app doesn't use the service role key. If that ever changes, keep it inside `/api/` route handlers.
 
 ---
 
@@ -129,7 +128,7 @@ Amorecuerdos/
 ├── components/
 │   ├── album/
 │   │   ├── AlbumCover.tsx          ← Cloth texture cover, title edit, colour picker
-│   │   ├── PageSpread.tsx          ← Two-page spread (desktop) / single page (mobile)
+│   │   ├── PageSpread.tsx          ← Two-page spread (1024px and up) / single page (smaller)
 │   │   ├── PageLayout.tsx          ← Renders 1–4 memory slots per page
 │   │   ├── ChapterSidebar.tsx      ← Chapter/page navigation + add/rename/delete
 │   │   ├── PartnerModal.tsx        ← Find a partner, send / accept / decline requests
@@ -163,7 +162,8 @@ Amorecuerdos/
 │       ├── 002_stage2_storage.sql  ← Storage bucket policies
 │       ├── 003_stage3_bin.sql      ← Bin view + purge_bin() function
 │       ├── 004_private_for_two.sql ← Sign-up allowlist, tighter access
-│       └── 005_solo_albums.sql     ← Album at sign-up, partner search, combining albums
+│       ├── 005_solo_albums.sql     ← Album at sign-up, partner search, combining albums
+│       └── 006_live_updates.sql    ← Live updates between the two of you
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -291,7 +291,6 @@ Signed-out visitors can't read any table. `find_partner(name)` returns a profile
 3. Go to **Settings → API** and copy:
    - Project URL
    - `anon` public key
-   - `service_role` secret key — never expose this to the browser
 
 ### 2. Run the migrations
 
@@ -303,6 +302,7 @@ supabase/migrations/002_stage2_storage.sql ← Run second
 supabase/migrations/003_stage3_bin.sql     ← Run third
 supabase/migrations/004_private_for_two.sql ← Run fourth
 supabase/migrations/005_solo_albums.sql    ← Run fifth
+supabase/migrations/006_live_updates.sql   ← Run sixth
 ```
 
 The second file also creates the three private storage buckets.
@@ -344,13 +344,10 @@ Create a `.env.local` file in the project root. Never commit this file.
 # Supabase — get these from Settings → API in your Supabase dashboard
 NEXT_PUBLIC_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
-SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
-# App URL — used for auth redirects
-NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-`NEXT_PUBLIC_` variables are safe to expose to the browser. `SUPABASE_SERVICE_ROLE_KEY` is not — it is only used inside `/api/` route handlers on the server.
+`NEXT_PUBLIC_` variables are safe to expose to the browser. Never add the `service_role` key here: the app doesn't need it.
 
 ---
 
@@ -372,7 +369,7 @@ Open [http://localhost:3000](http://localhost:3000). The root page redirects to 
 2. Click **Create account** → fill in name, username, email, password
 3. Lands on your own album, ready to use
 4. Click **Add your other half**, search your partner's username and send a request. When they accept, both albums are combined
-5. Click **Open album →** on the cover to enter the spread view
+5. Click **Open album** on the cover to enter the spread view
 6. Add a chapter → add a page → click an empty slot → upload a photo
 
 ---
@@ -394,8 +391,6 @@ Add these environment variables in the Vercel dashboard under **Settings → Env
 ```
 NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY
-NEXT_PUBLIC_APP_URL        ← set to your production domain, e.g. https://our-pages.vercel.app
 ```
 
 After deploying, go back to Supabase → **Authentication → URL Configuration** and add:
@@ -438,14 +433,17 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Title and colour editable at any time — saved to the `albums` table
 
 ### Album spread
-- Desktop: two-page spread with a 1px centre fold divider and inset box shadows on both sides to simulate page depth
-- Mobile: single page, full width
+- 1024px and up: two-page spread beside the chapter list, with inset shadows at the fold
+- Below 1024px: one page at a time; the chapter list slides over the page
+- Below 640px: Chapters, Search, Timeline and On This Day move to a tab bar at the bottom
+- Bin, backup and sign out are in the "More options" menu at every size
+- The page keeps its shape and scales to the space available. Pages are portrait, so two photos stack
 - Page-turn: opacity fade transition (0.35s) — respects `prefers-reduced-motion` via CSS media query in `globals.css`
 - Navigation: arrow keys (keyboard event listener on `window`), Previous/Next buttons, touch swipe (50px threshold)
 
 ### Chapters and pages
-- Chapters have a title and a position. Rename or soft-delete via hover controls in the sidebar
-- Pages have a layout (1–4 slots) and a position within their chapter. Add via dropdown in the sidebar
+- Chapters have a title and a position. Rename or soft-delete via the buttons beside the title (shown on hover on large screens). Deleting asks first
+- Pages have a layout (1–4 slots) and a position within their chapter. Add via **Add page** in the sidebar
 - The sidebar shows all chapters and pages. The current page is highlighted. Clicking any page navigates to it
 
 ### Memories
@@ -482,9 +480,23 @@ You can have one sent request at a time, and cancel it whenever you like.
 - `GET /api/backup?albumId=...` — auth + membership check, then:
   1. Fetches all chapters/pages/memories from the DB
   2. Builds a JSON manifest with full metadata
-  3. Downloads every original file from the `originals` bucket using the service role client
+  3. Downloads every original file from the `originals` bucket as the signed-in user
   4. Packages everything into a ZIP using JSZip
   5. Streams the ZIP as a download with a dated filename
+
+---
+
+### Android app
+
+The site installs as an app: open it in Chrome and tap **Install app** (sign-in page or More options menu). `app/manifest.ts` describes it, and `public/sw.js` shows an offline page when there is no connection. Nothing private is stored on the phone by the service worker.
+
+### Live updates
+
+`lib/album/useLiveUpdates.ts` listens for database changes through Supabase Realtime and refreshes the open album. Row level security decides who hears about what.
+
+### Several photos at once
+
+Picked files fill the empty spots on the page, then new pages at the end of the chapter.
 
 ---
 

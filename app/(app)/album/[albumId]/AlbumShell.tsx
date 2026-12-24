@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import AlbumCover from '@/components/album/AlbumCover'
 import ChapterSidebar from '@/components/album/ChapterSidebar'
@@ -10,8 +10,11 @@ import TimelineModal from '@/components/album/TimelineModal'
 import OnThisDayModal from '@/components/album/OnThisDayModal'
 import BinModal from '@/components/album/BinModal'
 import PartnerModal, { type PartnerRequest } from '@/components/album/PartnerModal'
-import SignOutButton from '@/components/auth/SignOutButton'
-import type { Chapter, Memory, Note } from '@/lib/album/types'
+import MoreMenu from '@/components/album/MoreMenu'
+import Icon from '@/components/ui/Icon'
+import { SLOT_COUNTS, layoutsFor } from '@/lib/album/layouts'
+import { useLiveUpdates } from '@/lib/album/useLiveUpdates'
+import type { Chapter, Memory, Note, SlotRef } from '@/lib/album/types'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Album {
@@ -58,9 +61,39 @@ export default function AlbumShell({
     notesByMemory[n.memory_id].push(n)
   })
 
-  // On a phone the sidebar covers the page, so start with it closed
+  useLiveUpdates(album.id)
+
+  // Take in fresh data from the server, staying on the page being looked at
+  const currentPageId = useRef<string | null>(null)
+  currentPageId.current = currentPage?.id ?? null
   useEffect(() => {
-    if (isPhone()) setSidebarOpen(false)
+    const pages = initialChapters.flatMap(c => c.pages)
+    const index = pages.findIndex(p => p.id === currentPageId.current)
+    setChapters(initialChapters)
+    setNotes(initialNotes)
+    setCurrentPageIndex(prev => index !== -1 ? index : Math.max(0, Math.min(prev, pages.length - 1)))
+  }, [initialChapters, initialNotes])
+
+  // Photo links last an hour. Swap them only when they're getting old, because
+  // every new link makes the browser download the photo again.
+  const linksFrom = useRef(Date.now())
+  useEffect(() => {
+    const old = Date.now() - linksFrom.current > 45 * 60 * 1000
+    if (old) linksFrom.current = Date.now()
+    setSignedUrls(prev => old ? { ...prev, ...initialSignedUrls } : { ...initialSignedUrls, ...prev })
+  }, [initialSignedUrls])
+
+  // Start closed where the chapter list would cover the page
+  useEffect(() => {
+    if (isNarrow()) setSidebarOpen(false)
+  }, [])
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape' && isNarrow()) setSidebarOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [])
 
   // Fetch signed URLs for any memory missing one
@@ -87,14 +120,14 @@ export default function AlbumShell({
   function handleNavigateToPage(pageId: string) {
     const idx = allPages.findIndex(p => p.id === pageId)
     if (idx !== -1) { setCurrentPageIndex(idx); setPanel(null) }
-    if (isPhone()) setSidebarOpen(false)
+    if (isNarrow()) setSidebarOpen(false)
   }
 
   function handlePageAdded(next: Chapter[], pageId: string) {
     setChapters(next)
     // Look the page up in `next`: allPages is still the list from before the add
     setCurrentPageIndex(next.flatMap(c => c.pages).findIndex(p => p.id === pageId))
-    if (isPhone()) setSidebarOpen(false)
+    if (isNarrow()) setSidebarOpen(false)
   }
 
   function handleMemoryUpdated(pageId: string, memoryId: string, patch: Partial<Memory>) {
@@ -116,9 +149,38 @@ export default function AlbumShell({
     setChapters(prev => prev.map(c => ({
       ...c,
       pages: c.pages.map(p =>
-        p.id === pageId ? { ...p, memories: [...p.memories, memory] } : p
+        // A live update may have brought it in already
+        p.id === pageId ? { ...p, memories: [...p.memories.filter(m => m.id !== memory.id), memory] } : p
       ),
     })))
+  }
+
+  /** Spots for `count` photos: the chosen one, the page's other empty ones, then new pages */
+  async function reserveSlots(pageId: string, slot: number, count: number): Promise<SlotRef[]> {
+    const chapter = chapters.find(c => c.pages.some(p => p.id === pageId))
+    const page = chapter?.pages.find(p => p.id === pageId)
+    if (!chapter || !page) throw new Error('This page is no longer in the album.')
+
+    const taken = page.memories.filter(m => !m.deleted_at).map(m => m.slot)
+    const free = slotsOf(page.layout).filter(s => s !== slot && !taken.includes(s))
+    const spots = [slot, ...free].slice(0, count).map(s => ({ pageId, slot: s }))
+    if (spots.length === count) return spots
+
+    const lastPosition = Math.max(...chapter.pages.map(p => p.position))
+    const { data: added, error } = await supabase
+      .from('pages')
+      .insert(layoutsFor(count - spots.length).map((layout, i) => ({
+        chapter_id: chapter.id, layout, position: lastPosition + 1 + i,
+      })))
+      .select('id, position, layout')
+      .order('position')
+    if (error || !added) throw new Error('Could not add pages for all of these.')
+
+    setChapters(prev => prev.map(c => c.id !== chapter.id ? c : {
+      ...c,
+      pages: [...c.pages, ...added.filter(a => !c.pages.some(p => p.id === a.id)).map(a => ({ ...a, memories: [] }))],
+    }))
+    return [...spots, ...added.flatMap(a => slotsOf(a.layout).map(s => ({ pageId: a.id, slot: s })))]
   }
 
   function handleNoteSaved(note: Note) {
@@ -155,6 +217,14 @@ export default function AlbumShell({
     a.click()
   }
 
+  const toggleSidebar = () => setSidebarOpen(open => !open)
+
+  const tools: Tool[] = [
+    { label: 'Search', icon: ICONS.search, onClick: () => setPanel('search'), active: panel === 'search' },
+    { label: 'Timeline', icon: ICONS.timeline, onClick: () => setPanel('timeline'), active: panel === 'timeline' },
+    { label: 'On this day', icon: ICONS.onThisDay, onClick: () => setPanel('onthisday'), active: panel === 'onthisday' },
+  ]
+
   const partnerLabel = incomingRequests.length > 0
     ? 'Partner request waiting'
     : outgoingRequest ? 'Request sent' : 'Add your other half'
@@ -188,73 +258,62 @@ export default function AlbumShell({
   }
 
   return (
-    <div className="h-screen flex flex-col bg-page overflow-hidden">
+    <div className="h-dvh flex flex-col bg-page overflow-hidden">
       {/* Top bar */}
-      <header className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 px-2 sm:px-4 py-2 border-b border-fold/60 bg-white/80 backdrop-blur-sm z-10 flex-shrink-0">
-        <div className="flex items-center gap-1 sm:gap-2 min-w-0">
-          <button
-            onClick={() => setSidebarOpen(o => !o)}
-            className="p-1.5 rounded-lg hover:bg-fold/40 transition-colors"
-            aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
-          >
-            <svg className="w-5 h-5 text-ink/60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
-            </svg>
-          </button>
-          <button onClick={() => setShowCover(true)} className="font-newsreader text-lg text-ink hover:text-plum transition-colors truncate">
+      <header className="h-14 px-3 sm:px-5 flex items-center justify-between gap-3 border-b border-fold/60 bg-white flex-shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="hidden sm:block">
+            <ToolButton label="Chapters" icon={ICONS.chapters} onClick={toggleSidebar} active={sidebarOpen} />
+          </div>
+          <button onClick={() => setShowCover(true)} title="Back to the cover" className="px-1 font-newsreader text-xl text-ink hover:text-plum transition-colors truncate">
             {album.title}
           </button>
         </div>
 
-        {/* Feature icons */}
-        <div className="flex items-center sm:gap-1 flex-shrink-0 ml-auto">
+        <div className="flex items-center gap-1 flex-shrink-0">
+          <nav className="hidden sm:flex items-center gap-1" aria-label="Album tools">
+            {tools.map(tool => <ToolButton key={tool.label} {...tool} />)}
+          </nav>
           {!album.member_b && (
             <button
               onClick={() => setPanel('partner')}
               aria-label={partnerLabel}
               title={partnerLabel}
-              className="flex items-center gap-1.5 mr-1 px-2.5 py-1.5 rounded-lg bg-plum/10 hover:bg-plum/20 text-plum font-nunito text-sm font-semibold transition-colors"
+              className="flex items-center gap-2 h-10 px-3 mx-1 rounded-lg bg-plum/10 hover:bg-plum/20 text-plum font-nunito text-sm font-semibold transition-colors"
             >
-              <svg className="w-4 h-4" fill={incomingRequests.length > 0 ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
-              </svg>
-              <span className="hidden sm:inline">{partnerLabel}</span>
+              <Icon d={ICONS.heart} filled={incomingRequests.length > 0} />
+              <span className="hidden lg:inline">{partnerLabel}</span>
             </button>
           )}
-          <NavIcon label="Search" onClick={() => setPanel('search')} active={panel === 'search'}>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 15.803 7.5 7.5 0 0015.803 15.803z" />
-          </NavIcon>
-          <NavIcon label="Timeline" onClick={() => setPanel('timeline')} active={panel === 'timeline'}>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
-          </NavIcon>
-          <NavIcon label="On this day" onClick={() => setPanel('onthisday')} active={panel === 'onthisday'}>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 9v7.5m-9-6h.008v.008H12V9.75zm0 3h.008v.008H12v-.008zm0 3h.008v.008H12v-.008zm-3 0h.008v.008H9v-.008zm0-3h.008v.008H9v-.008zm6 3h.008v.008H15v-.008zm0-3h.008v.008H15v-.008z" />
-          </NavIcon>
-          <NavIcon label="Bin" onClick={() => setPanel('bin')} active={panel === 'bin'}>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-          </NavIcon>
-          <NavIcon label="Download backup" onClick={handleDownload}>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
-          </NavIcon>
-
-          <div className="w-px h-5 bg-fold/60 mx-1" aria-hidden="true" />
-          <SignOutButton />
+          <MoreMenu onBin={() => setPanel('bin')} onDownload={handleDownload} />
         </div>
       </header>
 
       {/* Body */}
-      <div className="relative flex flex-1 overflow-hidden">
+      <div className="relative flex flex-1 min-h-0">
         {sidebarOpen && (
-          <aside className="absolute inset-y-0 left-0 z-20 w-64 shadow-xl md:static md:w-52 md:shadow-none flex-shrink-0 border-r border-fold/60 bg-page p-4 overflow-y-auto">
-            <ChapterSidebar
-              albumId={album.id}
-              chapters={chapters}
-              currentPageId={currentPage?.id ?? null}
-              onNavigate={handleNavigateToPage}
-              onChaptersChanged={setChapters}
-              onPageAdded={handlePageAdded}
-            />
-          </aside>
+          <>
+            {/* Below lg the chapter list slides over the page */}
+            <div className="lg:hidden fixed inset-0 z-30 bg-ink/40" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
+            <aside className="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] shadow-xl lg:static lg:z-auto lg:w-64 lg:shadow-none flex-shrink-0 flex flex-col border-r border-fold/60 bg-white">
+              <div className="lg:hidden h-14 px-4 flex items-center justify-between border-b border-fold/60 flex-shrink-0">
+                <h2 className="font-newsreader text-xl text-ink">Chapters</h2>
+                <button onClick={() => setSidebarOpen(false)} aria-label="Close chapters" className="w-10 h-10 -mr-2 flex items-center justify-center rounded-lg text-ink/60 hover:bg-fold/40">
+                  <Icon d="M6 18L18 6M6 6l12 12" />
+                </button>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4">
+                <ChapterSidebar
+                  albumId={album.id}
+                  chapters={chapters}
+                  currentPageId={currentPage?.id ?? null}
+                  onNavigate={handleNavigateToPage}
+                  onChaptersChanged={setChapters}
+                  onPageAdded={handlePageAdded}
+                />
+              </div>
+            </aside>
+          </>
         )}
 
         <PageSpread
@@ -270,9 +329,17 @@ export default function AlbumShell({
           onMemoryUpdated={handleMemoryUpdated}
           onMemoryDeleted={handleMemoryDeleted}
           onMemoryAdded={handleMemoryAdded}
+          onReserveSlots={reserveSlots}
           onNoteSaved={handleNoteSaved}
+          onOpenChapters={() => setSidebarOpen(true)}
         />
       </div>
+
+      {/* Phone tab bar */}
+      <nav className="sm:hidden h-16 grid grid-cols-4 border-t border-fold/60 bg-white flex-shrink-0" aria-label="Album tools">
+        <TabButton label="Chapters" icon={ICONS.chapters} onClick={toggleSidebar} active={sidebarOpen} />
+        {tools.map(tool => <TabButton key={tool.label} {...tool} />)}
+      </nav>
 
       {/* Panels */}
       {partnerModal}
@@ -307,27 +374,51 @@ export default function AlbumShell({
   )
 }
 
-function isPhone() {
-  return !window.matchMedia('(min-width: 768px)').matches
+const ICONS = {
+  chapters: 'M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25',
+  search: 'M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 15.803 7.5 7.5 0 0015.803 15.803z',
+  timeline: 'M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z',
+  onThisDay: 'M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 9v7.5m-9-6h.008v.008H12V9.75zm0 3h.008v.008H12v-.008zm0 3h.008v.008H12v-.008zm-3 0h.008v.008H9v-.008zm0-3h.008v.008H9v-.008zm6 3h.008v.008H15v-.008zm0-3h.008v.008H15v-.008z',
+  heart: 'M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z',
 }
 
-function NavIcon({
-  label, onClick, active = false, children,
-}: {
-  label: string; onClick: () => void; active?: boolean; children: React.ReactNode
-}) {
+function slotsOf(layout: keyof typeof SLOT_COUNTS) {
+  return Array.from({ length: SLOT_COUNTS[layout] }, (_, i) => i + 1)
+}
+
+/** Below Tailwind's lg the chapter list covers the page instead of sitting beside it */
+function isNarrow() {
+  return !window.matchMedia('(min-width: 1024px)').matches
+}
+
+interface Tool { label: string; icon: string; onClick: () => void; active: boolean }
+
+function ToolButton({ label, icon, onClick, active }: Tool) {
   return (
     <button
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`p-1.5 rounded-lg transition-colors ${
-        active ? 'bg-plum/10 text-plum' : 'text-ink/50 hover:bg-fold/40 hover:text-ink'
+      className={`flex items-center gap-2 h-10 px-3 rounded-lg font-nunito text-sm transition-colors ${
+        active ? 'bg-plum/10 text-plum' : 'text-ink/70 hover:bg-fold/40 hover:text-ink'
       }`}
     >
-      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        {children}
-      </svg>
+      <Icon d={icon} />
+      <span className="hidden lg:inline">{label}</span>
+    </button>
+  )
+}
+
+function TabButton({ label, icon, onClick, active }: Tool) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex flex-col items-center justify-center gap-1 font-nunito text-xs transition-colors ${
+        active ? 'text-plum font-semibold' : 'text-ink/70'
+      }`}
+    >
+      <Icon d={icon} />
+      {label}
     </button>
   )
 }

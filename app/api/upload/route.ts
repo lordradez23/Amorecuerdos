@@ -1,5 +1,4 @@
 import { createServerClient } from '@supabase/ssr'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import sharp from 'sharp'
@@ -54,15 +53,9 @@ export async function POST(req: NextRequest) {
 
   if (!album) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  // Use service role for storage writes
-  const service = createServiceClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  )
-
   const bucket = kind === 'thumb' ? 'thumbs' : 'originals'
   const path = kind === 'cover'
-    ? `${albumId}/cover/original.jpg`
+    ? `${albumId}/cover/${crypto.randomUUID()}.jpg`
     : `${albumId}/${memoryId}/${kind}.jpg`
 
   const uploadBuffer = await sharp(Buffer.from(await file.arrayBuffer()))
@@ -72,9 +65,11 @@ export async function POST(req: NextRequest) {
     .jpeg({ quality: kind === 'thumb' ? 75 : 88, mozjpeg: true })
     .toBuffer()
 
-  const { error: uploadError } = await service.storage
+  // Runs as the signed-in user, so the storage policies apply. They allow
+  // adding files but not overwriting them: every path must be new.
+  const { error: uploadError } = await supabase.storage
     .from(bucket)
-    .upload(path, uploadBuffer, { contentType: 'image/jpeg', upsert: true })
+    .upload(path, uploadBuffer, { contentType: 'image/jpeg' })
 
   if (uploadError) {
     return NextResponse.json({ error: uploadError.message }, { status: 500 })

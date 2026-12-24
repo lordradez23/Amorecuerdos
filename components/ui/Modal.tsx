@@ -1,11 +1,13 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import Icon from './Icon'
 
 interface Props {
   open: boolean
   onClose: () => void
-  title?: string
+  title: string
   children: React.ReactNode
   size?: 'sm' | 'md' | 'lg'
 }
@@ -28,34 +30,33 @@ export default function Modal({ open, onClose, title, children, size = 'md' }: P
 
   if (!open) return null
 
-  const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' }
+  const widths = { sm: 'sm:max-w-sm', md: 'sm:max-w-lg', lg: 'sm:max-w-3xl' }
 
-  return (
+  // On phones this is a sheet at the bottom of the screen. It goes in the body
+  // because the album page is a size container, which would trap it.
+  return createPortal(
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/40 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 bg-ink/50 animate-fade-in"
       onClick={e => { if (e.target === overlayRef.current) onClose() }}
       role="dialog"
       aria-modal="true"
       aria-label={title}
     >
-      <div className={`bg-white rounded-2xl shadow-xl w-full ${widths[size]} max-h-[90vh] overflow-y-auto`}>
-        {title && (
-          <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-fold/60">
-            <h2 className="font-newsreader text-xl text-ink">{title}</h2>
-            <button
-              onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-fold/40 text-ink/50 transition-colors"
-              aria-label="Close"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        )}
-        <div className="p-6">{children}</div>
+      <div className={`bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full ${widths[size]} max-h-[90dvh] flex flex-col`}>
+        <div className="flex items-center justify-between gap-3 pl-5 pr-3 sm:pl-6 h-16 border-b border-fold/60 flex-shrink-0">
+          <h2 className="font-newsreader text-xl text-ink truncate">{title}</h2>
+          <button
+            onClick={onClose}
+            className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-lg hover:bg-fold/40 text-ink/60 transition-colors"
+            aria-label="Close"
+          >
+            <Icon d="M6 18L18 6M6 6l12 12" />
+          </button>
+        </div>
+        <div className="p-5 sm:p-6 overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

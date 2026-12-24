@@ -4,30 +4,33 @@ import { useRef, useState } from 'react'
 import { useUploader } from './useUploader'
 import { ACCEPTED_TYPES } from '@/lib/utils/fileValidation'
 import type { UploadItem } from './useUploader'
+import type { SlotRef } from '@/lib/album/types'
 
 interface Props {
   albumId: string
-  pageId: string
-  slot: number
+  /** Finds places in the album for this many files */
+  reserveSlots: (count: number) => Promise<SlotRef[]>
   onComplete: (item: UploadItem) => void
+  /** Every file is in the album, so there's nothing left to show */
+  onAllDone: () => void
 }
 
-export default function Uploader({ albumId, pageId, slot, onComplete }: Props) {
+export default function Uploader({ albumId, reserveSlots, onComplete, onAllDone }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const [validationErrors, setValidationErrors] = useState<string[]>([])
-  const { items, upload, retry, cancel } = useUploader({ albumId, pageId, slot, onComplete })
+  const { items, upload, retry, cancel } = useUploader({ albumId, reserveSlots, onComplete, onAllDone })
 
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return
-    const errors = await upload(files)
-    setValidationErrors(errors)
+  async function handleFiles(files: File[]) {
+    if (files.length === 0) return
+    setValidationErrors([])
+    await upload(files, setValidationErrors)
   }
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault()
     setDragOver(false)
-    handleFiles(e.dataTransfer.files)
+    handleFiles(Array.from(e.dataTransfer.files))
   }
 
   const hasActive = items.some(i => i.status !== 'done' && i.status !== 'error')
@@ -35,7 +38,7 @@ export default function Uploader({ albumId, pageId, slot, onComplete }: Props) {
   return (
     <div className="flex flex-col gap-4">
       {/* Drop zone */}
-      <div
+      {!hasActive && <div
         role="button"
         tabIndex={0}
         aria-label="Upload photos or videos"
@@ -45,7 +48,7 @@ export default function Uploader({ albumId, pageId, slot, onComplete }: Props) {
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
         className={`
-          border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-colors
+          border-2 border-dashed rounded-xl px-4 py-8 text-center cursor-pointer transition-colors
           ${dragOver ? 'border-plum bg-blush/20' : 'border-fold hover:border-plum/50 hover:bg-blush/10'}
         `}
       >
@@ -55,7 +58,7 @@ export default function Uploader({ albumId, pageId, slot, onComplete }: Props) {
           multiple
           accept={ACCEPTED_TYPES.join(',')}
           className="sr-only"
-          onChange={e => handleFiles(e.target.files)}
+          onChange={e => { handleFiles(Array.from(e.target.files ?? [])); e.target.value = '' }}
           aria-hidden="true"
         />
         <div className="flex flex-col items-center gap-2 pointer-events-none">
@@ -64,11 +67,12 @@ export default function Uploader({ albumId, pageId, slot, onComplete }: Props) {
               d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
           </svg>
           <p className="font-nunito text-sm text-ink/60">
-            Drop photos or videos here, or <span className="text-plum font-semibold">browse</span>
+            <span className="text-plum font-semibold">Choose photos or videos</span><span className="hidden sm:inline">, or drop them here</span>
           </p>
-          <p className="font-nunito text-xs text-ink/40">JPEG, PNG, WebP, HEIC, MP4, MOV, WebM · max 50 MB each</p>
+          <p className="font-nunito text-xs text-ink/60">JPEG, PNG, WebP, HEIC, MP4, MOV, WebM · max 50 MB each</p>
+          <p className="font-nunito text-xs text-ink/60">Pick as many as you like. They fill this page first, then new pages at the end of the chapter.</p>
         </div>
-      </div>
+      </div>}
 
       {/* Validation errors */}
       {validationErrors.length > 0 && (
@@ -142,7 +146,7 @@ function UploadRow({ item, onRetry, onCancel }: { item: UploadItem; onRetry: () 
           </button>
         )}
         {(item.status === 'uploading' || item.status === 'compressing' || item.status === 'idle') && (
-          <button onClick={onCancel} className="font-nunito text-xs text-ink/40 hover:text-red-500" aria-label="Cancel upload">
+          <button onClick={onCancel} className="font-nunito text-xs text-ink/60 hover:text-red-500" aria-label="Cancel upload">
             Cancel
           </button>
         )}

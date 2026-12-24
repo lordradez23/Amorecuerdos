@@ -58,8 +58,8 @@ export default function TimelineModal({ open, onClose, memories, signedUrls, onN
             <h3 className="font-newsreader text-2xl text-ink border-b border-fold/60 pb-2">{year}</h3>
             {Object.entries(grouped[year]).map(([month, mems]) => (
               <div key={month} className="flex flex-col gap-2">
-                <p className="font-nunito text-sm font-semibold text-plum uppercase tracking-wide">{month}</p>
-                <div className="flex gap-2 flex-wrap">
+                <p className="font-nunito text-sm font-semibold text-plum">{month}</p>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
                   {mems.map(m => (
                     <TimelineThumb
                       key={m.id}
@@ -77,7 +77,7 @@ export default function TimelineModal({ open, onClose, memories, signedUrls, onN
         {undated.length > 0 && (
           <div className="flex flex-col gap-2">
             <h3 className="font-newsreader text-xl text-ink/50 border-b border-fold/60 pb-2">No date</h3>
-            <div className="flex gap-2 flex-wrap">
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
               {undated.map(m => (
                 <TimelineThumb
                   key={m.id}
@@ -98,7 +98,7 @@ function TimelineThumb({ memory, url, onClick }: { memory: Memory; url: string |
   return (
     <button
       onClick={onClick}
-      className="group relative w-20 h-20 rounded-lg overflow-hidden bg-fold/30 shadow-print hover:scale-105 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum"
+      className="group relative aspect-square rounded-lg overflow-hidden bg-fold/30 hover:scale-105 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum"
       aria-label={memory.caption ?? memory.place ?? 'Memory'}
       title={memory.caption ?? memory.place ?? undefined}
     >

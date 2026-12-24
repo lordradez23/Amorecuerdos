@@ -1,5 +1,6 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Newsreader, Nunito_Sans, Caveat } from 'next/font/google'
+import PwaSetup from '@/components/pwa/PwaSetup'
 import './globals.css'
 
 const newsreader = Newsreader({
@@ -27,12 +28,18 @@ const caveat = Caveat({
 export const metadata: Metadata = {
   title: 'Our Pages',
   description: 'A private photo album for two.',
+  icons: { apple: '/apple-icon.png' },
 }
+
+export const viewport: Viewport = { themeColor: '#6B4A64' }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${newsreader.variable} ${nunitoSans.variable} ${caveat.variable}`}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <PwaSetup />
+      </body>
     </html>
   )
 }

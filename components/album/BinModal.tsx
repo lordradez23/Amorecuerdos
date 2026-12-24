@@ -113,18 +113,18 @@ export default function BinModal({ albumId, open, onClose, onRestored }: Props) 
               </p>
             </div>
 
-            <div className="flex gap-2 flex-shrink-0">
+            <div className="flex flex-shrink-0">
               <button
                 onClick={() => restore(item.id)}
                 disabled={acting === item.id}
-                className="font-nunito text-xs text-plum hover:text-plum/70 font-semibold disabled:opacity-40"
+                className="h-10 px-2 font-nunito text-sm text-plum hover:text-plum/70 font-semibold disabled:opacity-40"
               >
                 Restore
               </button>
               <button
                 onClick={() => permanentDelete(item.id)}
                 disabled={acting === item.id}
-                className="font-nunito text-xs text-red-400 hover:text-red-600 disabled:opacity-40"
+                className="h-10 px-2 font-nunito text-sm text-red-700 hover:underline disabled:opacity-40"
               >
                 Delete
               </button>
