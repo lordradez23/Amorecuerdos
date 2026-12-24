@@ -496,6 +496,10 @@ The site installs as an app: open it in Chrome and tap **Install app** (sign-in 
 
 Picked files fill the empty spots on the page, then new pages at the end of the chapter.
 
+### Automatic dates
+
+`lib/utils/takenDate.ts` reads the day a photo or video was taken from the file, before uploading strips it. Files without one, such as WhatsApp photos, use the date in their name. If there is none, the date stays empty. It can always be edited.
+
 ---
 
 ## Upload pipeline

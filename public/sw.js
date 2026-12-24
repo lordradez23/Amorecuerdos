@@ -1,6 +1,7 @@
 // Shows a friendly page when there's no connection. Album pages and photos are
 // private, so nothing else is ever stored here.
-const CACHE = 'offline-v1'
+// Raise the number whenever offline.html changes, or phones keep the old one
+const CACHE = 'offline-v2'
 const OFFLINE = '/offline.html'
 
 self.addEventListener('install', event => {
