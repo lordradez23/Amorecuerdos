@@ -5,6 +5,7 @@ import { validateFile, validationErrorMessage, ACCEPTED_IMAGE_TYPES } from '@/li
 import { compressImage, makeThumbnail, makeVideoThumbnail } from '@/lib/utils/imageCompression'
 import { createClient } from '@/lib/supabase/client'
 import { deleteFiles } from '@/lib/album/bin'
+import { takenDate } from '@/lib/utils/takenDate'
 import type { SlotRef } from '@/lib/album/types'
 
 export type UploadStatus = 'idle' | 'compressing' | 'uploading' | 'done' | 'error' | 'retrying'
@@ -19,6 +20,7 @@ export interface UploadItem {
   error: string | null
   originalPath: string | null
   thumbPath: string | null
+  memoryDate: string | null
   previewUrl: string | null
 }
 
@@ -76,6 +78,7 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
       error: null,
       originalPath: null,
       thumbPath: null,
+      memoryDate: null,
       previewUrl: URL.createObjectURL(f),
     }))
 
@@ -119,6 +122,7 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
     try {
       let originalBlob: Blob = file
       let thumbBlob: Blob | null = null
+      const memoryDate = await takenDate(file)
 
       if (isImage) {
         updateItem(id, { status: 'compressing', progress: 10 })
@@ -177,13 +181,14 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
       const { error: updateError } = await supabase.from('memories').update({
         media_url: originalPath,
         thumb_url: thumbPath,
+        memory_date: memoryDate,
         tilt: parseFloat((Math.random() * 6 - 3).toFixed(2)),
       }).eq('id', memoryId)
       if (updateError) throw updateError
 
       unfinished.current.delete(id)
       updateItem(id, { status: 'done', progress: 100, originalPath, thumbPath })
-      onComplete({ ...item, id: memoryId, status: 'done', originalPath, thumbPath })
+      onComplete({ ...item, id: memoryId, status: 'done', originalPath, thumbPath, memoryDate })
     } catch (err: any) {
       // Don't leave files or an empty memory behind; a retry creates a new one
       const folder = `${albumId}/${memoryId}`

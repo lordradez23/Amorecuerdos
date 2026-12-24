@@ -49,7 +49,7 @@ export default function PageLayout({
       id: item.id,
       page_id: item.pageId,
       slot: item.slot,
-      caption: null, story: null, memory_date: null, place: null,
+      caption: null, story: null, memory_date: item.memoryDate, place: null,
       media_url: item.originalPath,
       thumb_url: item.thumbPath,
       media_type: item.file.type.startsWith('video/') ? 'video' : 'photo',
