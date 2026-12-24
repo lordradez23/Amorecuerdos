@@ -3,31 +3,23 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import PageLayout from './PageLayout'
 import Icon from '@/components/ui/Icon'
-import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
+import type { Memory, PageData, SlotRef } from '@/lib/album/types'
 
-interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Props {
   pages: PageData[]
   currentIndex: number
   albumId: string
-  memberA: Profile | null
-  memberB: Profile | null
-  currentUserId: string
-  notesByMemory: Record<string, Note[]>
   signedUrls: Record<string, string>
   onNavigate: (index: number) => void
-  onMemoryUpdated: (pageId: string, memoryId: string, patch: Partial<Memory>) => void
-  onMemoryDeleted: (pageId: string, memoryId: string) => void
+  onOpenMemory: (memoryId: string) => void
   onMemoryAdded: (pageId: string, memory: Memory) => void
   onReserveSlots: (pageId: string, slot: number, count: number) => Promise<SlotRef[]>
-  onNoteSaved: (note: Note) => void
   onOpenChapters: () => void
 }
 
 export default function PageSpread({
-  pages, currentIndex, albumId, memberA, memberB, currentUserId,
-  notesByMemory, signedUrls, onNavigate,
-  onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onReserveSlots, onNoteSaved, onOpenChapters,
+  pages, currentIndex, albumId, signedUrls, onNavigate,
+  onOpenMemory, onMemoryAdded, onReserveSlots, onOpenChapters,
 }: Props) {
   const [turning, setTurning] = useState(false)
   // Pages on screen at once: two on a computer, one on phones and tablets
@@ -121,16 +113,10 @@ export default function PageSpread({
               <PageLayout
                 page={page}
                 albumId={albumId}
-                memberA={memberA}
-                memberB={memberB}
-                currentUserId={currentUserId}
-                notesByMemory={notesByMemory}
                 signedUrls={signedUrls}
-                onMemoryUpdated={(mid, patch) => onMemoryUpdated(page.id, mid, patch)}
-                onMemoryDeleted={mid => onMemoryDeleted(page.id, mid)}
+                onOpenMemory={onOpenMemory}
                 onMemoryAdded={m => onMemoryAdded(m.page_id, m)}
                 onReserveSlots={(slot, count) => onReserveSlots(page.id, slot, count)}
-                onNoteSaved={onNoteSaved}
               />
               <span className="absolute bottom-2 inset-x-0 text-center font-nunito text-xs text-ink/50">{start + i + 1}</span>
             </div>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import Modal from '@/components/ui/Modal'
 import Field from '@/components/ui/Field'
 import { createClient } from '@/lib/supabase/client'
@@ -14,7 +14,6 @@ interface Props {
   memberA: Profile | null
   memberB: Profile | null
   currentUserId: string
-  signedUrl: string | null
   open: boolean
   onClose: () => void
   onUpdated: (m: Partial<Memory>) => void
@@ -24,7 +23,7 @@ interface Props {
 
 export default function MemoryModal({
   memory, notes, memberA, memberB, currentUserId,
-  signedUrl, open, onClose, onUpdated, onNoteSaved, onDeleted,
+  open, onClose, onUpdated, onNoteSaved, onDeleted,
 }: Props) {
   const supabase = createClient()
   const [editing, setEditing] = useState(false)
@@ -37,21 +36,6 @@ export default function MemoryModal({
   const [savingNote, setSavingNote] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
-  const [fullUrl, setFullUrl] = useState<string | null>(null)
-
-  // Pages only load thumbnails, so fetch the full photo or video on opening
-  useEffect(() => {
-    if (!memory.media_url) return
-    let current = true
-    fetch(`/api/signed-url?bucket=originals&path=${encodeURIComponent(memory.media_url)}`)
-      .then(res => (res.ok ? res.json() : Promise.reject()))
-      .then(({ url }) => { if (current) setFullUrl(url) })
-      .catch(() => { if (current) setError('Could not load the full-size version.') })
-    return () => { current = false }
-  }, [memory.media_url])
-
-  const isVideo = memory.media_type === 'video'
-  const mediaUrl = fullUrl ?? (isVideo ? null : signedUrl)
 
   function authorName(authorId: string) {
     if (memberA?.id === authorId) return memberA.display_name
@@ -96,20 +80,8 @@ export default function MemoryModal({
   const partnerNote = notes.find(n => n.author_id !== currentUserId)
 
   return (
-    <Modal open={open} onClose={onClose} title={isVideo ? 'Video' : 'Photo'} size="lg">
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Media */}
-        {mediaUrl && (
-          <div className="rounded-xl overflow-hidden bg-fold/20 flex items-center justify-center self-start">
-            {isVideo ? (
-              <video src={mediaUrl} controls playsInline className="max-h-[45dvh] md:max-h-[65dvh] w-full object-contain" />
-            ) : (
-              <img src={mediaUrl} alt={memory.caption ?? 'Memory'} className="max-h-[45dvh] md:max-h-[65dvh] w-full object-contain" />
-            )}
-          </div>
-        )}
-
-        <div className={`flex flex-col gap-5 min-w-0 ${mediaUrl ? '' : 'md:col-span-2'}`}>
+    <Modal open={open} onClose={onClose} title="Details" size="md">
+        <div className="flex flex-col gap-5 min-w-0">
         {error && <p role="alert" className="font-nunito text-sm text-red-600">{error}</p>}
 
         {/* View mode */}
@@ -193,7 +165,6 @@ export default function MemoryModal({
           </div>
         )}
         </div>
-      </div>
     </Modal>
   )
 }

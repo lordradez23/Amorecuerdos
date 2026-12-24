@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import AlbumCover from '@/components/album/AlbumCover'
 import ChapterSidebar from '@/components/album/ChapterSidebar'
+import PhotoViewer from '@/components/album/PhotoViewer'
 import PageSpread from '@/components/album/PageSpread'
 import SearchModal from '@/components/album/SearchModal'
 import TimelineModal from '@/components/album/TimelineModal'
@@ -57,10 +58,13 @@ export default function AlbumShell({
   const [currentPageIndex, setCurrentPageIndex] = useState(0)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panel, setPanel] = useState<Panel>(null)
+  const [viewing, setViewing] = useState<string | null>(null) // the photo opened full screen
   const [sharedFiles, setSharedFiles] = useState<File[]>([])
 
   const allPages = chapters.flatMap(c => c.pages)
-  const allMemories = allPages.flatMap(p => p.memories).filter(m => !m.deleted_at)
+  const allMemories = allPages
+    .flatMap(p => [...p.memories].sort((a, b) => a.slot - b.slot))
+    .filter(m => !m.deleted_at)
   const currentPage = allPages[currentPageIndex] ?? null
   const latestPages = useRef(allPages)
   latestPages.current = allPages
@@ -157,7 +161,7 @@ export default function AlbumShell({
 
   function handleNavigateToPage(pageId: string) {
     const idx = allPages.findIndex(p => p.id === pageId)
-    if (idx !== -1) { setCurrentPageIndex(idx); setPanel(null) }
+    if (idx !== -1) { setCurrentPageIndex(idx); setPanel(null); setViewing(null) }
     if (isNarrow()) setSidebarOpen(false)
   }
 
@@ -379,17 +383,11 @@ export default function AlbumShell({
           pages={allPages}
           currentIndex={currentPageIndex}
           albumId={album.id}
-          memberA={memberA}
-          memberB={memberB}
-          currentUserId={currentUserId}
-          notesByMemory={notesByMemory}
           signedUrls={signedUrls}
           onNavigate={setCurrentPageIndex}
-          onMemoryUpdated={handleMemoryUpdated}
-          onMemoryDeleted={handleMemoryDeleted}
+          onOpenMemory={setViewing}
           onMemoryAdded={handleMemoryAdded}
           onReserveSlots={reserveSlots}
-          onNoteSaved={handleNoteSaved}
           onOpenChapters={() => setSidebarOpen(true)}
         />
       </div>
@@ -399,6 +397,22 @@ export default function AlbumShell({
         <TabButton label="Chapters" icon={ICONS.chapters} onClick={toggleSidebar} active={sidebarOpen} />
         {tools.map(tool => <TabButton key={tool.label} {...tool} />)}
       </nav>
+
+      {viewing && (
+        <PhotoViewer
+          memories={allMemories}
+          startId={viewing}
+          signedUrls={signedUrls}
+          notesByMemory={notesByMemory}
+          memberA={memberA}
+          memberB={memberB}
+          currentUserId={currentUserId}
+          onClose={pageId => { setViewing(null); if (pageId) handleNavigateToPage(pageId) }}
+          onUpdated={(m, patch) => handleMemoryUpdated(m.page_id, m.id, patch)}
+          onDeleted={m => handleMemoryDeleted(m.page_id, m.id)}
+          onNoteSaved={handleNoteSaved}
+        />
+      )}
 
       {/* Panels */}
       {partnerModal}
