@@ -9,7 +9,7 @@ import type { UploadItem } from '@/components/upload/useUploader'
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Album {
   id: string; title: string; cloth_colour: string
-  cover_photo: string | null; member_a: string; member_b: string
+  cover_photo: string | null; member_a: string; member_b: string | null
 }
 
 interface Props {
@@ -18,9 +18,11 @@ interface Props {
   memberB: Profile | null
   coverUrl: string | null
   onEnter: () => void
+  partnerLabel: string | null
+  onPartner: () => void
 }
 
-export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter }: Props) {
+export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter, partnerLabel, onPartner }: Props) {
   const supabase = createClient()
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(album.title)
@@ -164,6 +166,12 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter 
             Open album →
           </button>
         </div>
+
+        {partnerLabel && !editing && (
+          <button onClick={onPartner} className="font-nunito text-sm text-white/80 hover:text-white underline underline-offset-4 transition-colors">
+            {partnerLabel}
+          </button>
+        )}
       </div>
     </div>
   )

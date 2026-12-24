@@ -27,7 +27,7 @@
 
 ## What this is
 
-Our Pages is a scrapbook app styled after a physical photo album. Two people sign up, connect their accounts through an invite, and from that point on they share one private album — structured into chapters, pages and memories.
+Our Pages is a scrapbook app styled after a physical photo album. Each person gets their own album when they sign up. Once they connect by username, the two albums are combined into one they share — structured into chapters, pages and memories.
 
 Every photo sits inside a white print border with photo corners and a slight random tilt. Captions are written in a handwriting font. Pages turn with a gentle animation. On desktop you see a two-page spread with a centre fold shadow; on mobile you see one page at a time and swipe to turn.
 
@@ -38,11 +38,11 @@ Nothing here is social. There are no likes, no comments from strangers, no disco
 ## How it works
 
 ```
-Sign up → Add partner → Album created → Fill it together
+Sign up → Start your album → Find your partner → Fill it together
 ```
 
 1. **Sign up** — each person creates an account with a name, unique username, email and password.
-2. **Add partner** — find your partner by username, or share a single-use invite link. They accept, the album is created automatically.
+2. **Add partner** — whenever you're ready, search for your partner's username from your album and send a request. When they accept, your albums are combined.
 3. **Build the album** — create chapters, add pages with 1–4 photo slots, upload memories, write captions and stories.
 4. **Navigate** — arrow keys or swipe to turn pages. Search, timeline and "On This Day" to rediscover memories.
 5. **Stay private** — every query is gated by Row Level Security. A third person visiting your album URL gets a 404.
@@ -61,7 +61,6 @@ Sign up → Add partner → Album created → Fill it together
 | Storage | Supabase Storage | Three private buckets — originals, thumbs, avatars |
 | Image processing | sharp (Node.js) | Server-side EXIF strip, auto-rotate, JPEG re-encode |
 | Archive export | JSZip | In-memory ZIP of all originals + JSON manifest |
-| ID generation | nanoid | Invite tokens |
 | Deployment | Vercel | Edge middleware for auth redirects, serverless API routes |
 
 ---
@@ -76,7 +75,7 @@ Browser
   │         Pre-generate signed URLs for all media on page load
   │         Pass serialised props down to client shells
   │
-  ├── Client Shells (AlbumShell, AddPartnerClient, …)
+  ├── Client Shells (AlbumShell, PartnerModal, …)
   │     └── Own all interactive state
   │         Mutate via Supabase browser client or API routes
   │         Never call Supabase directly for reads after initial load
@@ -106,7 +105,7 @@ Amorecuerdos/
 │
 ├── app/
 │   ├── layout.tsx                  ← Root layout — html/body, metadata
-│   ├── page.tsx                    ← Root redirect → album or add-partner
+│   ├── page.tsx                    ← Root redirect → your album
 │   ├── globals.css                 ← Tailwind base + custom component classes
 │   │
 │   ├── (auth)/                     ← Unauthenticated route group
@@ -118,15 +117,9 @@ Amorecuerdos/
 │   │
 │   ├── (app)/                      ← Authenticated route group
 │   │   ├── layout.tsx              ← Server guard — redirects to /sign-in if no session
-│   │   ├── add-partner/
-│   │   │   ├── page.tsx            ← Server: loads user state, pending/incoming requests
-│   │   │   └── AddPartnerClient.tsx ← Client: search, invite link, accept/decline UI
 │   │   └── album/[albumId]/
 │   │       ├── page.tsx            ← Server: full data fetch (chapters/pages/memories/notes/signed URLs)
 │   │       └── AlbumShell.tsx      ← Client: top-level album state + all modal wiring
-│   │
-│   ├── invite/[token]/
-│   │   └── page.tsx                ← Server: validate token → accept → create album → redirect
 │   │
 │   └── api/
 │       ├── upload/route.ts         ← POST: auth → membership → sharp → storage upload
@@ -139,6 +132,7 @@ Amorecuerdos/
 │   │   ├── PageSpread.tsx          ← Two-page spread (desktop) / single page (mobile)
 │   │   ├── PageLayout.tsx          ← Renders 1–4 memory slots per page
 │   │   ├── ChapterSidebar.tsx      ← Chapter/page navigation + add/rename/delete
+│   │   ├── PartnerModal.tsx        ← Find a partner, send / accept / decline requests
 │   │   ├── MemoryModal.tsx         ← View/edit memory — caption, story, date, place, notes
 │   │   ├── SearchModal.tsx         ← Live search across captions, places, dates
 │   │   ├── TimelineModal.tsx       ← Memories grouped by year → month
@@ -167,9 +161,11 @@ Amorecuerdos/
 │   └── migrations/
 │       ├── 001_stage1.sql          ← Tables, enums, RLS policies, is_album_member()
 │       ├── 002_stage2_storage.sql  ← Storage bucket policies
-│       └── 003_stage3_bin.sql      ← Bin view + purge_bin() function
+│       ├── 003_stage3_bin.sql      ← Bin view + purge_bin() function
+│       ├── 004_private_for_two.sql ← Sign-up allowlist, tighter access
+│       └── 005_solo_albums.sql     ← Album at sign-up, partner search, combining albums
 │
-├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /add-partner
+├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
 ├── tailwind.config.js
 ├── tsconfig.json
@@ -193,10 +189,8 @@ profiles
 partner_requests
   id            uuid  PK
   from_user     uuid  → profiles.id
-  to_user       uuid  → profiles.id  (null for invite-link flow)
-  invite_token  text  UNIQUE         (null for direct username flow)
+  to_user       uuid  → profiles.id
   status        enum  pending | accepted | declined | cancelled
-  expires_at    timestamptz          (invite links expire after 7 days)
   created_at    timestamptz
 
 albums
@@ -205,7 +199,7 @@ albums
   cover_photo   text  (storage path in originals bucket)
   cloth_colour  text  (hex value)
   member_a      uuid  → profiles.id
-  member_b      uuid  → profiles.id
+  member_b      uuid  → profiles.id  (null until a partner accepts)
   created_at    timestamptz
   CONSTRAINT: member_a <> member_b
 
@@ -262,15 +256,15 @@ create function public.is_album_member(album_id uuid) returns boolean
 
 | Table | Who can read | Who can write |
 |---|---|---|
-| `profiles` | Any authenticated user | Owner only |
-| `partner_requests` | `from_user` or `to_user` | `from_user` (insert), either party (update status) |
-| `albums` | Members only | Members only |
+| `profiles` | Yourself, your partner, and people you have a request with | Owner only |
+| `partner_requests` | `from_user` or `to_user` | `from_user` (insert), either party (status only) |
+| `albums` | Members only | Members (title, cover and colour only); created at sign-up |
 | `chapters` | Album members | Album members |
 | `pages` | Album members | Album members |
 | `memories` | Album members | Album members |
 | `memory_notes` | Album members | Author only (insert/update) |
 
-Anon users can read a single `partner_requests` row where `invite_token` matches and `status = 'pending'` — this is the minimum needed for the invite acceptance flow before the recipient is signed in.
+Signed-out visitors can't read any table. `find_partner(name)` returns a profile only for an exact username. `accept_request(request_id)` moves the accepter's chapters into the sender's album and shares it, in one transaction. Moved photos keep their original storage folder, so the storage policies also check access through the memory.
 
 ---
 
@@ -284,7 +278,7 @@ Anon users can read a single `partner_requests` row where `invite_token` matches
 
 **404 not 403** — if a user visits `/album/[id]` and is not a member, the server component calls `notFound()`. The response is a 404 page, not a permission error. This prevents leaking the existence of the album.
 
-**EXIF stripping** — every uploaded image passes through `sharp` on the server before being written to storage. GPS coordinates, camera model, timestamps and all other EXIF metadata are removed from the stored copy.
+**EXIF stripping** — every uploaded image passes through `sharp` on the server before being written to storage. GPS coordinates, camera model, timestamps and all other EXIF metadata are removed from the stored copy. Videos are stored as they are, so any location data in them is kept.
 
 ---
 
@@ -307,19 +301,21 @@ Open **SQL Editor** in the Supabase dashboard and run each file in order. Paste 
 supabase/migrations/001_stage1.sql        ← Run first
 supabase/migrations/002_stage2_storage.sql ← Run second
 supabase/migrations/003_stage3_bin.sql     ← Run third
+supabase/migrations/004_private_for_two.sql ← Run fourth
+supabase/migrations/005_solo_albums.sql    ← Run fifth
 ```
 
-### 3. Create storage buckets
+The second file also creates the three private storage buckets.
 
-Go to **Storage → New bucket** and create these three. All must be **private** (Public = off):
+### 3. Add your two email addresses
 
-| Bucket name | Public |
-|---|---|
-| `originals` | No |
-| `thumbs` | No |
-| `avatars` | No |
+Only emails on this list can create an account. Until you add them, nobody can sign up. Run this in the **SQL Editor** with your real addresses, in lowercase. Don't save them in a migration file: this repo is public.
 
-The policies for these buckets are created by `002_stage2_storage.sql`. You do not need to add them manually.
+```sql
+insert into private.allowed_emails (email) values
+  ('you@example.com'),
+  ('partner@example.com');
+```
 
 ### 4. Configure auth redirect URLs
 
@@ -330,6 +326,13 @@ http://localhost:3000/**
 ```
 
 When you deploy to Vercel, add your production URL here too.
+
+### 5. Decide on email confirmation
+
+Supabase's built-in email service only delivers to members of your Supabase organisation, so your partner won't get a confirmation email from it. Either:
+
+- turn off **Confirm email** in the Authentication settings for the Email provider, then both sign up straight away so nobody else can claim your addresses, or
+- set up your own SMTP provider in Supabase. Password reset emails to your partner need this too.
 
 ---
 
@@ -343,7 +346,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
-# App URL — used for invite link generation and auth redirects
+# App URL — used for auth redirects
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
@@ -367,8 +370,8 @@ Open [http://localhost:3000](http://localhost:3000). The root page redirects to 
 
 1. Visit `localhost:3000` → redirected to `/sign-in`
 2. Click **Create account** → fill in name, username, email, password
-3. Lands on `/add-partner` — search for your partner's username or generate an invite link
-4. Partner accepts → both users are redirected to `/album/[id]`
+3. Lands on your own album, ready to use
+4. Click **Add your other half**, search your partner's username and send a request. When they accept, both albums are combined
 5. Click **Open album →** on the cover to enter the spread view
 6. Add a chapter → add a page → click an empty slot → upload a photo
 
@@ -420,13 +423,13 @@ This runs `purge_bin()` every day at 3 AM UTC.
 - Sign in, sign out, forgot password (email link), update password
 - Session managed via `@supabase/ssr` — cookies set server-side, refreshed by middleware on every request
 
-### Partner invite — two flows
+### Finding your partner
 
-**Username search:** find your partner by their username → send a request → they see it on `/add-partner` → accept or decline. Accepting creates the album row and redirects both users.
+Everyone starts with their own album. **Add your other half** (on the cover and in the top bar) opens a search by exact username. The other person must already have an account.
 
-**Invite link:** generates a `nanoid(24)` token stored in `partner_requests` with a 7-day expiry. Share the link. When the recipient opens it, the server validates the token, marks the request accepted, creates the album, and redirects. If they are not signed in, they are sent to `/sign-up` first.
+They see the request in the same place next time they load their album. If they accept, their chapters are added after the sender's, the sender's title and cover are kept, and both people share one album. This can't be undone.
 
-Only one pending request per user at a time. Cancel at any time.
+You can have one sent request at a time, and cancel it whenever you like.
 
 ### Album cover
 - Cloth texture rendered via CSS `repeating-linear-gradient` — no image assets needed
@@ -505,7 +508,7 @@ POST /api/upload        ← FormData: file + albumId + memoryId + kind (original
        │
        ├── Auth check (server Supabase client)
        ├── Membership check (album must have current user as member_a or member_b)
-       ├── sharp.rotate().withMetadata({}).jpeg()  ← strips EXIF/GPS, auto-rotates
+       ├── sharp.rotate().jpeg()                   ← strips EXIF/GPS, auto-rotates
        └── service.storage.from(bucket).upload()   ← writes to private bucket
        │
        ▼

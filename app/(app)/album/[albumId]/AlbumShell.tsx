@@ -9,21 +9,15 @@ import SearchModal from '@/components/album/SearchModal'
 import TimelineModal from '@/components/album/TimelineModal'
 import OnThisDayModal from '@/components/album/OnThisDayModal'
 import BinModal from '@/components/album/BinModal'
+import PartnerModal, { type PartnerRequest } from '@/components/album/PartnerModal'
 import SignOutButton from '@/components/auth/SignOutButton'
+import type { Chapter, Memory } from '@/lib/album/types'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Album {
   id: string; title: string; cloth_colour: string
-  cover_photo: string | null; member_a: string; member_b: string
+  cover_photo: string | null; member_a: string; member_b: string | null
 }
-interface Memory {
-  id: string; slot: number; caption: string | null; story: string | null
-  memory_date: string | null; place: string | null
-  media_url: string | null; thumb_url: string | null
-  media_type: 'photo' | 'video' | null; tilt: number; deleted_at: string | null
-}
-interface PageData { id: string; layout: 'single' | 'two' | 'three' | 'four'; memories: Memory[] }
-interface Chapter { id: string; title: string; position: number; pages: PageData[] }
 interface Note { id: string; author_id: string; note: string; memory_id: string }
 
 interface Props {
@@ -35,13 +29,16 @@ interface Props {
   initialNotes: Note[]
   coverUrl: string | null
   initialSignedUrls: Record<string, string>
+  incomingRequests: PartnerRequest[]
+  outgoingRequest: PartnerRequest | null
 }
 
-type Panel = 'search' | 'timeline' | 'onthisday' | 'bin' | null
+type Panel = 'partner' | 'search' | 'timeline' | 'onthisday' | 'bin' | null
 
 export default function AlbumShell({
   album, memberA, memberB, currentUserId,
   initialChapters, initialNotes, coverUrl, initialSignedUrls,
+  incomingRequests, outgoingRequest,
 }: Props) {
   const supabase = createClient()
   const [showCover, setShowCover] = useState(true)
@@ -97,6 +94,12 @@ export default function AlbumShell({
     if (idx !== -1) { setCurrentPageIndex(idx); setPanel(null) }
   }
 
+  function handlePageAdded(next: Chapter[], pageId: string) {
+    setChapters(next)
+    // Look the page up in `next`: allPages is still the list from before the add
+    setCurrentPageIndex(next.flatMap(c => c.pages).findIndex(p => p.id === pageId))
+  }
+
   function handleMemoryUpdated(pageId: string, memoryId: string, patch: Partial<Memory>) {
     setChapters(prev => prev.map(c => ({
       ...c,
@@ -141,15 +144,35 @@ export default function AlbumShell({
     a.click()
   }
 
+  const partnerLabel = incomingRequests.length > 0
+    ? 'Partner request waiting'
+    : outgoingRequest ? 'Request sent' : 'Add your other half'
+
+  // Only while the album still belongs to one person
+  const partnerModal = !album.member_b && (
+    <PartnerModal
+      open={panel === 'partner'}
+      onClose={() => setPanel(null)}
+      currentUserId={currentUserId}
+      incoming={incomingRequests}
+      outgoing={outgoingRequest}
+    />
+  )
+
   if (showCover) {
     return (
-      <AlbumCover
-        album={album}
-        memberA={memberA}
-        memberB={memberB}
-        coverUrl={coverUrl}
-        onEnter={() => setShowCover(false)}
-      />
+      <>
+        <AlbumCover
+          album={album}
+          memberA={memberA}
+          memberB={memberB}
+          coverUrl={coverUrl}
+          onEnter={() => setShowCover(false)}
+          partnerLabel={album.member_b ? null : partnerLabel}
+          onPartner={() => setPanel('partner')}
+        />
+        {partnerModal}
+      </>
     )
   }
 
@@ -174,6 +197,19 @@ export default function AlbumShell({
 
         {/* Feature icons */}
         <div className="flex items-center gap-1">
+          {!album.member_b && (
+            <button
+              onClick={() => setPanel('partner')}
+              aria-label={partnerLabel}
+              title={partnerLabel}
+              className="flex items-center gap-1.5 mr-1 px-2.5 py-1.5 rounded-lg bg-plum/10 hover:bg-plum/20 text-plum font-nunito text-sm font-semibold transition-colors"
+            >
+              <svg className="w-4 h-4" fill={incomingRequests.length > 0 ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+              </svg>
+              <span className="hidden sm:inline">{partnerLabel}</span>
+            </button>
+          )}
           <NavIcon label="Search" onClick={() => setPanel('search')} active={panel === 'search'}>
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 15.803 7.5 7.5 0 0015.803 15.803z" />
           </NavIcon>
@@ -205,6 +241,7 @@ export default function AlbumShell({
               currentPageId={currentPage?.id ?? null}
               onNavigate={handleNavigateToPage}
               onChaptersChanged={setChapters}
+              onPageAdded={handlePageAdded}
             />
           </aside>
         )}
@@ -226,6 +263,7 @@ export default function AlbumShell({
       </div>
 
       {/* Panels */}
+      {partnerModal}
       <SearchModal
         albumId={album.id}
         open={panel === 'search'}

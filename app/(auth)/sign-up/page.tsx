@@ -1,15 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
 export default function SignUpPage() {
-  const router = useRouter()
   const [form, setForm] = useState({ email: '', password: '', displayName: '', username: '' })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [checkEmail, setCheckEmail] = useState(false)
 
   function set(field: string) {
     return (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -20,6 +19,10 @@ export default function SignUpPage() {
     e.preventDefault()
     setError('')
 
+    if (!form.displayName.trim()) {
+      setError('Please enter your name.')
+      return
+    }
     if (form.username.length < 3) {
       setError('Username must be at least 3 characters.')
       return
@@ -32,48 +35,48 @@ export default function SignUpPage() {
     setLoading(true)
     const supabase = createClient()
 
-    // Check username uniqueness
-    const { data: existing } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('username', form.username)
-      .single()
-
-    if (existing) {
-      setError('That username is already taken.')
-      setLoading(false)
-      return
-    }
-
+    // A database trigger checks the email is allowed and creates the profile and album
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: form.email,
       password: form.password,
+      options: {
+        data: { username: form.username, display_name: form.displayName.trim() },
+        emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/sign-in`,
+      },
     })
 
-    if (signUpError || !data.user) {
-      setError(signUpError?.message ?? 'Sign up failed.')
+    if (signUpError) {
+      // Supabase hides the trigger's own message behind this generic one
+      setError(signUpError.message.startsWith('Database error')
+        ? "Couldn't create the account. Either this email isn't on the album's list, or that username is taken."
+        : signUpError.message)
       setLoading(false)
       return
     }
 
-    const { error: profileError } = await supabase.from('profiles').insert({
-      id: data.user.id,
-      username: form.username,
-      display_name: form.displayName,
-    })
-
-    if (profileError) {
-      setError(profileError.message)
-      setLoading(false)
+    // No session means Supabase wants the email address confirmed first
+    if (!data.session) {
+      setCheckEmail(true)
       return
     }
 
-    router.push('/add-partner')
-    router.refresh()
+    window.location.replace('/')
+  }
+
+  if (checkEmail) {
+    return (
+      <div className="card text-center flex flex-col gap-4">
+        <p className="font-newsreader text-xl text-ink">Check your inbox</p>
+        <p className="font-nunito text-sm text-ink/60">
+          We sent a link to <strong>{form.email}</strong>. Open it to confirm your email, then sign in.
+        </p>
+      </div>
+    )
   }
 
   return (
     <div className="card">
+      <h1 className="font-newsreader text-3xl text-ink text-center mb-6 tracking-tight">Create account</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1">
           <label htmlFor="displayName" className="font-nunito text-sm text-ink/70">Your name</label>

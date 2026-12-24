@@ -69,8 +69,9 @@ export async function POST(req: NextRequest) {
     const inputBuffer = Buffer.from(arrayBuffer)
 
     uploadBuffer = await sharp(inputBuffer)
-      .rotate()           // auto-rotate from EXIF orientation, then strip
-      .withMetadata({})   // pass empty metadata object — strips GPS/EXIF
+      .rotate()           // auto-rotate from EXIF orientation
+      // sharp drops all metadata (GPS, camera) by default. Don't add
+      // .withMetadata() here: it keeps the original EXIF.
       .jpeg({ quality: kind === 'thumb' ? 75 : 88, mozjpeg: true })
       .toBuffer()
 

@@ -22,17 +22,26 @@ export async function middleware(request: NextRequest) {
     }
   )
 
+  // IMPORTANT: do not add any logic between createServerClient and getUser
   const { data: { user } } = await supabase.auth.getUser()
 
   const { pathname } = request.nextUrl
-  const isAuthRoute = pathname.startsWith('/sign-in') || pathname.startsWith('/sign-up') || pathname.startsWith('/reset-password') || pathname.startsWith('/invite')
+  const isAuthRoute =
+    pathname.startsWith('/sign-in') ||
+    pathname.startsWith('/sign-up') ||
+    pathname.startsWith('/reset-password') ||
+    pathname.startsWith('/update-password')
 
   if (!user && !isAuthRoute) {
-    return NextResponse.redirect(new URL('/sign-in', request.url))
+    const url = request.nextUrl.clone()
+    url.pathname = '/sign-in'
+    return NextResponse.redirect(url)
   }
 
   if (user && (pathname === '/sign-in' || pathname === '/sign-up')) {
-    return NextResponse.redirect(new URL('/add-partner', request.url))
+    const url = request.nextUrl.clone()
+    url.pathname = '/'
+    return NextResponse.redirect(url)
   }
 
   return supabaseResponse

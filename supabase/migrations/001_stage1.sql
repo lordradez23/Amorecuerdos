@@ -13,7 +13,10 @@ create table if not exists public.profiles (
 );
 
 -- PARTNER REQUESTS
-create type if not exists request_status as enum ('pending', 'accepted', 'declined', 'cancelled');
+do $$ begin
+  create type request_status as enum ('pending', 'accepted', 'declined', 'cancelled');
+exception when duplicate_object then null;
+end $$;
 
 create table if not exists public.partner_requests (
   id            uuid primary key default gen_random_uuid(),
@@ -49,7 +52,10 @@ create table if not exists public.chapters (
 );
 
 -- PAGES
-create type if not exists page_layout as enum ('single', 'two', 'three', 'four');
+do $$ begin
+  create type page_layout as enum ('single', 'two', 'three', 'four');
+exception when duplicate_object then null;
+end $$;
 
 create table if not exists public.pages (
   id            uuid primary key default gen_random_uuid(),
@@ -61,7 +67,10 @@ create table if not exists public.pages (
 );
 
 -- MEMORIES
-create type if not exists media_type as enum ('photo', 'video');
+do $$ begin
+  create type media_type as enum ('photo', 'video');
+exception when duplicate_object then null;
+end $$;
 
 create table if not exists public.memories (
   id            uuid primary key default gen_random_uuid(),

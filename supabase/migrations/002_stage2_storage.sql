@@ -13,6 +13,19 @@ values
 on conflict (id) do nothing;
 
 -- ============================================================
+-- Drop existing policies before recreating
+-- ============================================================
+drop policy if exists "originals_select" on storage.objects;
+drop policy if exists "originals_insert" on storage.objects;
+drop policy if exists "originals_delete" on storage.objects;
+drop policy if exists "thumbs_select"    on storage.objects;
+drop policy if exists "thumbs_insert"    on storage.objects;
+drop policy if exists "thumbs_delete"    on storage.objects;
+drop policy if exists "avatars_select"   on storage.objects;
+drop policy if exists "avatars_insert"   on storage.objects;
+drop policy if exists "avatars_update"   on storage.objects;
+
+-- ============================================================
 -- ORIGINALS bucket policies
 -- ============================================================
 

@@ -9,15 +9,7 @@ const nextConfig = {
       },
     ],
   },
-  experimental: {
-    serverComponentsExternalPackages: ['sharp'],
-  },
-  // Allow up to 55 MB request bodies (our 50 MB cap + overhead)
-  api: {
-    bodyParser: {
-      sizeLimit: '55mb',
-    },
-  },
+  serverExternalPackages: ['sharp'],
 }
 
 module.exports = nextConfig
