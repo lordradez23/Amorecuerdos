@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
+import InstallHelp from './InstallHelp'
 import { listenForInstall } from './install'
 
 /** Registers the service worker and catches Chrome's offer to install the app */
@@ -11,5 +12,5 @@ export default function PwaSetup() {
     }
     return listenForInstall()
   }, [])
-  return null
+  return <InstallHelp />
 }
