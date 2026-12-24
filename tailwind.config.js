@@ -16,9 +16,9 @@ module.exports = {
         'dark-card':    '#26222C',
       },
       fontFamily: {
-        newsreader: ['var(--font-newsreader)', 'Georgia', 'serif'],
-        nunito:     ['var(--font-nunito)', 'system-ui', 'sans-serif'],
-        caveat:     ['var(--font-caveat)', 'cursive'],
+        newsreader: ['Newsreader', '"Newsreader Fallback"', 'Georgia', 'serif'],
+        nunito:     ['"Nunito Sans"', '"Nunito Sans Fallback"', 'system-ui', 'sans-serif'],
+        caveat:     ['Caveat', '"Caveat Fallback"', 'cursive'],
       },
       boxShadow: {
         print: '0 1px 4px rgba(45,41,56,0.12), 0 0 0 6px #fff, 0 2px 8px rgba(45,41,56,0.10)',
