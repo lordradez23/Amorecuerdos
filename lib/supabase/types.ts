@@ -205,6 +205,7 @@ export interface Database {
     Views: Record<never, never>
     Functions: {
       find_partner: { Args: { name: string }; Returns: { id: string; username: string; display_name: string }[] }
+      restore_memory: { Args: { memory_id: string }; Returns: undefined }
       accept_request: { Args: { request_id: string }; Returns: string }
     }
     Enums: Record<never, never>

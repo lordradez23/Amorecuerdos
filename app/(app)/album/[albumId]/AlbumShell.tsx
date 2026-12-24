@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import AlbumCover from '@/components/album/AlbumCover'
 import ChapterSidebar from '@/components/album/ChapterSidebar'
@@ -43,6 +44,7 @@ export default function AlbumShell({
   incomingRequests, outgoingRequest,
 }: Props) {
   const supabase = createClient()
+  const router = useRouter()
   const [showCover, setShowCover] = useState(true)
   const [chapters, setChapters] = useState<Chapter[]>(initialChapters)
   const [notes, setNotes] = useState<Note[]>(initialNotes)
@@ -62,6 +64,11 @@ export default function AlbumShell({
   })
 
   useLiveUpdates(album.id)
+
+  // Clear out what has been in the bin for over 30 days
+  useEffect(() => {
+    fetch('/api/empty-bin', { method: 'POST', body: JSON.stringify({ albumId: album.id }) }).catch(() => {})
+  }, [album.id])
 
   // Take in fresh data from the server, staying on the page being looked at
   const currentPageId = useRef<string | null>(null)
@@ -187,33 +194,10 @@ export default function AlbumShell({
     setNotes(prev => [...prev.filter(n => n.id !== note.id), note])
   }
 
-  function handleRestored(memoryId: string) {
-    // Notes are only loaded for memories that weren't in the bin
-    supabase
-      .from('memory_notes')
-      .select('id, memory_id, author_id, note')
-      .eq('memory_id', memoryId)
-      .then(({ data }) => data?.forEach(handleNoteSaved))
-
-    // Re-fetch the restored memory from DB and add it back
-    supabase
-      .from('memories')
-      .select('id, slot, caption, story, memory_date, place, media_url, thumb_url, media_type, tilt, deleted_at, page_id')
-      .eq('id', memoryId)
-      .single()
-      .then(({ data }) => {
-        if (!data) return
-        // Binned before this page loaded, so it isn't in the album state yet
-        const known = allPages.some(p => p.memories.some(m => m.id === memoryId))
-        if (known) handleMemoryUpdated(data.page_id, memoryId, { deleted_at: null })
-        else handleMemoryAdded(data.page_id, data)
-      })
-  }
-
   async function handleDownload() {
     const a = document.createElement('a')
     a.href = `/api/backup?albumId=${album.id}`
-    a.download = `amorecuerdos-backup-${new Date().toISOString().slice(0, 10)}.zip`
+    a.download = '' // the server names it
     a.click()
   }
 
@@ -368,7 +352,7 @@ export default function AlbumShell({
         albumId={album.id}
         open={panel === 'bin'}
         onClose={() => setPanel(null)}
-        onRestored={handleRestored}
+        onRestored={() => router.refresh()}
       />
     </div>
   )

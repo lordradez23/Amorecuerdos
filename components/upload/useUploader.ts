@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { validateFile, validationErrorMessage, ACCEPTED_IMAGE_TYPES } from '@/lib/utils/fileValidation'
 import { compressImage, makeThumbnail, makeVideoThumbnail } from '@/lib/utils/imageCompression'
 import { createClient } from '@/lib/supabase/client'
+import { deleteFiles } from '@/lib/album/bin'
 import type { SlotRef } from '@/lib/album/types'
 
 export type UploadStatus = 'idle' | 'compressing' | 'uploading' | 'done' | 'error' | 'retrying'
@@ -184,7 +185,12 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
       updateItem(id, { status: 'done', progress: 100, originalPath, thumbPath })
       onComplete({ ...item, id: memoryId, status: 'done', originalPath, thumbPath })
     } catch (err: any) {
-      // Don't leave an empty memory in the slot; a retry creates a new one
+      // Don't leave files or an empty memory behind; a retry creates a new one
+      const folder = `${albumId}/${memoryId}`
+      await deleteFiles(supabase, {
+        originals: [`${folder}/original.${isImage ? 'jpg' : videoExtension(file.type)}`],
+        thumbs: [`${folder}/thumb.jpg`],
+      }).catch(() => {})
       await supabase.from('memories').delete().eq('id', memoryId)
       if (err.name === 'AbortError') return
       updateItem(id, { status: 'error', error: err.message ?? 'Upload failed. Tap to retry.' })

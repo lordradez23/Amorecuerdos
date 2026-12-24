@@ -1,10 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import type { Database } from '@/lib/supabase/types'
 
 export const runtime = 'nodejs'
-export const maxDuration = 60
+export const maxDuration = 300
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
   // Membership check
   const { data: album } = await supabase
     .from('albums')
-    .select('id, title, member_a, member_b')
+    .select('id, title, cover_photo, member_a, member_b')
     .eq('id', albumId)
     .single()
   if (!album || (album.member_a !== user.id && album.member_b !== user.id)) {
@@ -32,24 +33,32 @@ export async function GET(req: NextRequest) {
   }
 
   // Fetch all memories with metadata
-  const { data: chapters } = await supabase
+  const { data: chapters, error } = await supabase
     .from('chapters')
-    .select(`id, title, position, pages(id, position, layout, memories(id, slot, caption, story, memory_date, place, media_url, media_type, created_at))`)
+    .select(`id, title, position, pages(id, position, layout, deleted_at, memories(id, slot, caption, story, memory_date, place, media_url, media_type, deleted_at, created_at, memory_notes(note, updated_at, author:profiles(display_name))))`)
     .eq('album_id', albumId)
     .is('deleted_at', null)
     .order('position')
+  // Better no backup than one that only looks complete
+  if (error) return NextResponse.json({ error: 'Could not read the album' }, { status: 500 })
 
-  const allMemories = (chapters ?? [])
-    .flatMap((c: any) => c.pages ?? [])
-    .flatMap((p: any) => p.memories ?? [])
-    .filter((m: any) => m.media_url)
+  const files = chapters
+    .flatMap(c => c.pages)
+    .flatMap(p => p.memories)
+    .filter(m => m.media_url)
+    .map(m => {
+      const ext = m.media_url!.split('.').pop() ?? 'jpg'
+      const safeName = (m.caption || m.id).replace(/[^a-z0-9]/gi, '_').slice(0, 40)
+      return { path: m.media_url!, name: `originals/${safeName}_${m.id.slice(0, 8)}.${ext}` }
+    })
+  if (album.cover_photo) files.push({ path: album.cover_photo, name: 'cover.jpg' })
 
   // Build JSON manifest
   const manifest = {
     exported_at: new Date().toISOString(),
     album_id: albumId,
     album_title: album.title,
-    chapters: chapters ?? [],
+    chapters,
   }
 
   // Dynamic import of JSZip (avoid bundling issues)
@@ -58,20 +67,25 @@ export async function GET(req: NextRequest) {
 
   zip.file('album.json', JSON.stringify(manifest, null, 2))
 
-  // Download each original and add to zip
-  await Promise.all(
-    allMemories.map(async (m: any) => {
-      try {
-        const { data } = await supabase.storage.from('originals').download(m.media_url)
-        if (!data) return
-        const ext = m.media_url.split('.').pop() ?? 'jpg'
-        const safeName = (m.caption ?? m.id).replace(/[^a-z0-9]/gi, '_').slice(0, 40)
-        zip.file(`originals/${safeName}_${m.id.slice(0, 8)}.${ext}`, data)
-      } catch {}
-    })
-  )
+  // A few at a time, so a large album doesn't open hundreds of connections
+  const missing: string[] = []
+  const queue = [...files]
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let file = queue.shift(); file; file = queue.shift()) {
+      const data = await download(supabase, file.path)
+      if (data) zip.file(file.name, data)
+      else missing.push(file.name)
+    }
+  }))
+  if (missing.length > 0) {
+    zip.file('MISSING FILES.txt', [
+      'These could not be downloaded, so this backup is not complete.',
+      'Please download it again later.', '', ...missing,
+    ].join('\r\n'))
+  }
 
-  const zipBuffer = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
+  // Photos and videos are compressed already
+  const zipBuffer = await zip.generateAsync({ type: 'uint8array', compression: 'STORE' })
 
   // Streamed because Vercel rejects ordinary responses over 4.5 MB
   const CHUNK = 256 * 1024
@@ -87,7 +101,17 @@ export async function GET(req: NextRequest) {
   return new NextResponse(stream, {
     headers: {
       'Content-Type': 'application/zip',
-      'Content-Disposition': `attachment; filename="amorecuerdos-backup-${new Date().toISOString().slice(0, 10)}.zip"`,
+      'Content-Disposition': `attachment; filename="amorecuerdos-backup-${new Date().toISOString().slice(0, 10)}${missing.length > 0 ? '-INCOMPLETE' : ''}.zip"`,
     },
   })
+}
+
+/** Tries three times, because a missing photo is worse than a slow backup */
+async function download(supabase: SupabaseClient<Database>, path: string) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const { data } = await supabase.storage.from('originals').download(path).catch(() => ({ data: null }))
+    if (data) return data.arrayBuffer()
+    await new Promise(resolve => setTimeout(resolve, attempt * 300))
+  }
+  return null
 }

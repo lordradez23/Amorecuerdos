@@ -160,11 +160,12 @@ Amorecuerdos/
 │   └── migrations/
 │       ├── 001_stage1.sql          ← Tables, enums, RLS policies, is_album_member()
 │       ├── 002_stage2_storage.sql  ← Storage bucket policies
-│       ├── 003_stage3_bin.sql      ← Bin view + purge_bin() function
+│       ├── 003_stage3_bin.sql      ← Bin view
 │       ├── 004_private_for_two.sql ← Sign-up allowlist, tighter access
 │       ├── 005_solo_albums.sql     ← Album at sign-up, partner search, combining albums
 │       ├── 006_live_updates.sql    ← Live updates between the two of you
-│       └── 007_album_name.sql      ← New albums are called Amorecuerdos
+│       ├── 007_album_name.sql      ← New albums are called Amorecuerdos
+│       └── 008_bin_fixes.sql       ← Restoring photos, deleting their files
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -305,6 +306,7 @@ supabase/migrations/004_private_for_two.sql ← Run fourth
 supabase/migrations/005_solo_albums.sql    ← Run fifth
 supabase/migrations/006_live_updates.sql   ← Run sixth
 supabase/migrations/007_album_name.sql     ← Run seventh
+supabase/migrations/008_bin_fixes.sql      ← Run eighth
 ```
 
 The second file also creates the three private storage buckets.
@@ -401,15 +403,9 @@ After deploying, go back to Supabase → **Authentication → URL Configuration*
 https://your-app.vercel.app/**
 ```
 
-### Supabase pg_cron (optional — auto-purge bin)
+### Emptying the bin
 
-To automatically hard-delete bin items older than 30 days, enable the `pg_cron` extension in Supabase (Dashboard → Database → Extensions → pg_cron), then run:
-
-```sql
-select cron.schedule('purge-bin', '0 3 * * *', 'select public.purge_bin()');
-```
-
-This runs `purge_bin()` every day at 3 AM UTC.
+Nothing to set up. Each time an album opens, `/api/empty-bin` deletes whatever has been in its bin for more than 30 days, including the files in storage.
 
 ---
 
@@ -473,16 +469,16 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Friendly empty state when nothing matches
 
 ### Bin
-- Lists all memories where `deleted_at IS NOT NULL` and `deleted_at > now() - 30 days`
+- Lists deleted chapters, pages and memories. Things inside a deleted page or chapter come back, or go, with it
 - Shows days remaining before permanent deletion
-- Restore: sets `deleted_at = null` — memory reappears on its original page
-- Permanent delete: hard-deletes the row immediately
+- Restore: a memory returns to its spot, or to a free one (or a new page) if that has been filled since
+- Permanent delete: asks first, then deletes the rows and the files in storage
 
 ### Backup
 - `GET /api/backup?albumId=...` — auth + membership check, then:
-  1. Fetches all chapters/pages/memories from the DB
+  1. Fetches all chapters/pages/memories/notes from the DB
   2. Builds a JSON manifest with full metadata
-  3. Downloads every original file from the `originals` bucket as the signed-in user
+  3. Downloads the cover and every original as the signed-in user, trying each three times. If any still fail, the ZIP's name ends in `-INCOMPLETE` and it lists them
   4. Packages everything into a ZIP using JSZip
   5. Streams the ZIP as a download with a dated filename
 

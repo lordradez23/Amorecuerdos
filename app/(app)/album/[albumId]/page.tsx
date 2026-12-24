@@ -53,7 +53,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
     .select(`
       id, title, position,
       pages (
-        id, position, layout,
+        id, position, layout, deleted_at, created_at,
         memories (
           id, page_id, slot, caption, story, memory_date, place,
           media_url, thumb_url, media_type, tilt, deleted_at, created_at
@@ -69,7 +69,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
     ...c,
     pages: (c.pages ?? [])
       .filter((p: any) => !p.deleted_at)
-      .sort((a: any, b: any) => a.position - b.position)
+      .sort((a: any, b: any) => a.position - b.position || a.created_at.localeCompare(b.created_at))
       .map((p: any) => ({
         ...p,
         memories: (p.memories ?? []).filter((m: any) => !m.deleted_at && m.media_url),
