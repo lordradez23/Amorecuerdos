@@ -1,28 +1,20 @@
 'use client'
 
 import { useState } from 'react'
-import MemoryModal from './MemoryModal'
 import Uploader from '@/components/upload/Uploader'
 import Icon from '@/components/ui/Icon'
 import Modal from '@/components/ui/Modal'
 import { toMemory } from '@/components/upload/useUploader'
 import { SLOT_COUNTS } from '@/lib/album/layouts'
-import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
+import type { Memory, PageData, SlotRef } from '@/lib/album/types'
 
-interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Props {
   page: PageData
   albumId: string
-  memberA: Profile | null
-  memberB: Profile | null
-  currentUserId: string
-  notesByMemory: Record<string, Note[]>
   signedUrls: Record<string, string>
-  onMemoryUpdated: (memoryId: string, patch: Partial<Memory>) => void
-  onMemoryDeleted: (memoryId: string) => void
+  onOpenMemory: (memoryId: string) => void
   onMemoryAdded: (memory: Memory) => void
   onReserveSlots: (slot: number, count: number) => Promise<SlotRef[]>
-  onNoteSaved: (note: Note) => void
 }
 
 // Grid configs per layout. Pages are portrait, so two photos stack instead of
@@ -35,10 +27,8 @@ const SLOT_GRIDS: Record<string, string> = {
 }
 
 export default function PageLayout({
-  page, albumId, memberA, memberB, currentUserId,
-  notesByMemory, signedUrls, onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onReserveSlots, onNoteSaved,
+  page, albumId, signedUrls, onOpenMemory, onMemoryAdded, onReserveSlots,
 }: Props) {
-  const [selectedMemory, setSelectedMemory] = useState<Memory | null>(null)
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null)
 
   const slotCount = SLOT_COUNTS[page.layout]
@@ -56,7 +46,7 @@ export default function PageLayout({
                 key={slot}
                 memory={memory}
                 signedUrl={signedUrls[memory.id] ?? null}
-                onClick={() => setSelectedMemory(memory)}
+                onClick={() => onOpenMemory(memory.id)}
               />
             )
           }
@@ -90,28 +80,6 @@ export default function PageLayout({
         </Modal>
       )}
 
-      {/* Memory detail modal */}
-      {selectedMemory && (
-        <MemoryModal
-          memory={selectedMemory}
-          notes={notesByMemory[selectedMemory.id] ?? []}
-          memberA={memberA}
-          memberB={memberB}
-          currentUserId={currentUserId}
-          signedUrl={signedUrls[selectedMemory.id] ?? null}
-          open={!!selectedMemory}
-          onClose={() => setSelectedMemory(null)}
-          onUpdated={patch => {
-            onMemoryUpdated(selectedMemory.id, patch)
-            setSelectedMemory(m => m ? { ...m, ...patch } : null)
-          }}
-          onNoteSaved={onNoteSaved}
-          onDeleted={() => {
-            onMemoryDeleted(selectedMemory.id)
-            setSelectedMemory(null)
-          }}
-        />
-      )}
     </>
   )
 }

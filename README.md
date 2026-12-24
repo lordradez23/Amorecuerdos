@@ -132,7 +132,8 @@ Amorecuerdos/
 │   │   ├── PageLayout.tsx          ← Renders 1–4 memory slots per page
 │   │   ├── ChapterSidebar.tsx      ← Chapter/page navigation + add/rename/delete
 │   │   ├── PartnerModal.tsx        ← Find a partner, send / accept / decline requests
-│   │   ├── MemoryModal.tsx         ← View/edit memory — caption, story, date, place, notes
+│   │   ├── PhotoViewer.tsx         ← Full-screen photos and videos, swiped through
+│   │   ├── MemoryModal.tsx         ← Details of a memory: caption, story, date, place, notes
 │   │   ├── SearchModal.tsx         ← Live search across captions, stories, places, dates
 │   │   ├── TimelineModal.tsx       ← Memories grouped by year → month
 │   │   ├── OnThisDayModal.tsx      ← Memories from same calendar date in past years
@@ -452,7 +453,7 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Each memory occupies one slot on a page (slot 1–4)
 - On upload, a random tilt between –3 and +3 degrees is assigned and stored in the DB
 - Photos render with `shadow-print` (white border effect via box-shadow) and four corner tab overlays
-- Clicking a memory opens `MemoryModal` — view, edit caption/story/date/place, add a personal note
+- Clicking a memory opens `PhotoViewer` full screen, to swipe through the whole album. **Details** opens `MemoryModal`: edit caption/story/date/place, add a personal note, or move it to the bin
 - Each partner's note is stored separately in `memory_notes` and displayed with their name
 - Soft-delete sends the memory to the bin (`deleted_at` timestamp set). It disappears from the page but is recoverable for 30 days
 
