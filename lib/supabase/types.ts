@@ -23,29 +23,30 @@ export interface Database {
           display_name?: string
           avatar_url?: string | null
         }
+        Relationships: []
       }
       partner_requests: {
         Row: {
           id: string
           from_user: string
           to_user: string | null
-          invite_token: string | null
           status: 'pending' | 'accepted' | 'declined' | 'cancelled'
-          expires_at: string
           created_at: string
         }
         Insert: {
           id?: string
           from_user: string
-          to_user?: string | null
-          invite_token?: string | null
+          to_user: string
           status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
-          expires_at: string
           created_at?: string
         }
         Update: {
           status?: 'pending' | 'accepted' | 'declined' | 'cancelled'
         }
+        Relationships: [
+          { foreignKeyName: 'partner_requests_from_user_fkey'; columns: ['from_user']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+          { foreignKeyName: 'partner_requests_to_user_fkey'; columns: ['to_user']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
       }
       albums: {
         Row: {
@@ -54,7 +55,7 @@ export interface Database {
           cover_photo: string | null
           cloth_colour: string
           member_a: string
-          member_b: string
+          member_b: string | null
           created_at: string
         }
         Insert: {
@@ -71,6 +72,10 @@ export interface Database {
           cover_photo?: string | null
           cloth_colour?: string
         }
+        Relationships: [
+          { foreignKeyName: 'albums_member_a_fkey'; columns: ['member_a']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+          { foreignKeyName: 'albums_member_b_fkey'; columns: ['member_b']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
       }
       chapters: {
         Row: {
@@ -94,6 +99,9 @@ export interface Database {
           position?: number
           deleted_at?: string | null
         }
+        Relationships: [
+          { foreignKeyName: 'chapters_album_id_fkey'; columns: ['album_id']; isOneToOne: false; referencedRelation: 'albums'; referencedColumns: ['id'] },
+        ]
       }
       pages: {
         Row: {
@@ -117,6 +125,9 @@ export interface Database {
           layout?: 'single' | 'two' | 'three' | 'four'
           deleted_at?: string | null
         }
+        Relationships: [
+          { foreignKeyName: 'pages_chapter_id_fkey'; columns: ['chapter_id']; isOneToOne: false; referencedRelation: 'chapters'; referencedColumns: ['id'] },
+        ]
       }
       memories: {
         Row: {
@@ -160,6 +171,9 @@ export interface Database {
           tilt?: number
           deleted_at?: string | null
         }
+        Relationships: [
+          { foreignKeyName: 'memories_page_id_fkey'; columns: ['page_id']; isOneToOne: false; referencedRelation: 'pages'; referencedColumns: ['id'] },
+        ]
       }
       memory_notes: {
         Row: {
@@ -182,7 +196,18 @@ export interface Database {
           note?: string
           updated_at?: string
         }
+        Relationships: [
+          { foreignKeyName: 'memory_notes_memory_id_fkey'; columns: ['memory_id']; isOneToOne: false; referencedRelation: 'memories'; referencedColumns: ['id'] },
+          { foreignKeyName: 'memory_notes_author_id_fkey'; columns: ['author_id']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
       }
     }
+    Views: Record<never, never>
+    Functions: {
+      find_partner: { Args: { name: string }; Returns: { id: string; username: string; display_name: string }[] }
+      accept_request: { Args: { request_id: string }; Returns: string }
+    }
+    Enums: Record<never, never>
+    CompositeTypes: Record<never, never>
   }
 }

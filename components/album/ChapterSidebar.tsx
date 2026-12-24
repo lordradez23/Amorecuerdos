@@ -2,9 +2,7 @@
 
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-
-interface PageRow { id: string; position: number; layout: 'single' | 'two' | 'three' | 'four' }
-interface Chapter { id: string; title: string; position: number; pages: PageRow[] }
+import type { Chapter } from '@/lib/album/types'
 
 interface Props {
   albumId: string
@@ -12,12 +10,13 @@ interface Props {
   currentPageId: string | null
   onNavigate: (pageId: string) => void
   onChaptersChanged: (chapters: Chapter[]) => void
+  onPageAdded: (chapters: Chapter[], pageId: string) => void
 }
 
 const LAYOUTS = ['single', 'two', 'three', 'four'] as const
 const LAYOUT_LABELS: Record<string, string> = { single: '1 photo', two: '2 photos', three: '3 photos', four: '4 photos' }
 
-export default function ChapterSidebar({ albumId, chapters, currentPageId, onNavigate, onChaptersChanged }: Props) {
+export default function ChapterSidebar({ albumId, chapters, currentPageId, onNavigate, onChaptersChanged, onPageAdded }: Props) {
   const supabase = createClient()
   const [newChapterTitle, setNewChapterTitle] = useState('')
   const [addingChapter, setAddingChapter] = useState(false)
@@ -58,10 +57,9 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
       .insert({ chapter_id: chapterId, position, layout })
       .select('id, position, layout').single()
     if (data) {
-      onChaptersChanged(chapters.map(c =>
-        c.id === chapterId ? { ...c, pages: [...c.pages, data] } : c
-      ))
-      onNavigate(data.id)
+      onPageAdded(chapters.map(c =>
+        c.id === chapterId ? { ...c, pages: [...c.pages, { ...data, memories: [] }] } : c
+      ), data.id)
     }
   }
 

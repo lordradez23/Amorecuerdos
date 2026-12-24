@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
     })
   )
 
-  const zipBuffer = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  const zipBuffer = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })
 
   return new NextResponse(zipBuffer, {
     headers: {

@@ -21,10 +21,29 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
   const { data: profiles } = await supabase
     .from('profiles')
     .select('id, display_name, avatar_url')
-    .in('id', [album.member_a, album.member_b])
+    .in('id', [album.member_a, album.member_b].filter(id => id !== null))
 
   const memberA = profiles?.find(p => p.id === album.member_a) ?? null
   const memberB = profiles?.find(p => p.id === album.member_b) ?? null
+
+  // Partner requests only matter until someone has joined the album
+  const { data: requests } = album.member_b
+    ? { data: [] }
+    : await supabase
+        .from('partner_requests')
+        .select(`
+          id, from_user,
+          sender:profiles!partner_requests_from_user_fkey ( username, display_name ),
+          recipient:profiles!partner_requests_to_user_fkey ( username, display_name )
+        `)
+        .eq('status', 'pending')
+        .order('created_at')
+
+  const incoming = (requests ?? [])
+    .filter(r => r.from_user !== user.id)
+    .map(r => ({ id: r.id, person: r.sender }))
+  const sent = requests?.find(r => r.from_user === user.id)
+  const outgoing = sent ? { id: sent.id, person: sent.recipient } : null
 
   // Chapters → pages → memories (non-deleted)
   const { data: chaptersRaw } = await supabase
@@ -34,7 +53,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
       pages (
         id, position, layout,
         memories (
-          id, slot, caption, story, memory_date, place,
+          id, page_id, slot, caption, story, memory_date, place,
           media_url, thumb_url, media_type, tilt, deleted_at, created_at
         )
       )
@@ -99,6 +118,8 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
       initialNotes={notesRaw ?? []}
       coverUrl={coverUrl}
       initialSignedUrls={initialSignedUrls}
+      incomingRequests={incoming}
+      outgoingRequest={outgoing}
     />
   )
 }

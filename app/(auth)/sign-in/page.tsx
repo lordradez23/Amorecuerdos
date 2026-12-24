@@ -1,12 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 
 export default function SignInPage() {
-  const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -23,12 +21,12 @@ export default function SignInPage() {
       setLoading(false)
       return
     }
-    router.push('/')
-    router.refresh()
+    window.location.replace('/')
   }
 
   return (
     <div className="card">
+      <h1 className="font-newsreader text-3xl text-ink text-center mb-6 tracking-tight">Sign in</h1>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1">
           <label htmlFor="email" className="font-nunito text-sm text-ink/70">Email</label>

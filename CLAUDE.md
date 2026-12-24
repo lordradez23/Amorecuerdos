@@ -1,0 +1,2 @@
+- Never import the service role client into client components; keep it inside `/api/` route handlers.
+- Keep the `allowScripts` entries for sharp in package.json when changing dependencies.

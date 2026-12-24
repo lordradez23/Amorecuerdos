@@ -1,79 +1,33 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
-import { createClient } from '@/lib/supabase/client'
 import Modal from '@/components/ui/Modal'
-
-interface SearchResult {
-  id: string
-  caption: string | null
-  place: string | null
-  memory_date: string | null
-  thumb_url: string | null
-  media_type: 'photo' | 'video' | null
-  page_id: string
-}
+import type { Memory } from '@/lib/album/types'
 
 interface Props {
-  albumId: string
+  memories: Memory[]
   open: boolean
   onClose: () => void
   onNavigateToPage: (pageId: string) => void
   signedUrls: Record<string, string>
-  onNeedSignedUrl: (memoryId: string, thumbUrl: string) => Promise<string>
 }
 
-export default function SearchModal({ albumId, open, onClose, onNavigateToPage, signedUrls, onNeedSignedUrl }: Props) {
-  const supabase = createClient()
+export default function SearchModal({ memories, open, onClose, onNavigateToPage, signedUrls }: Props) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<SearchResult[]>([])
-  const [loading, setLoading] = useState(false)
-  const [localUrls, setLocalUrls] = useState<Record<string, string>>({})
   const inputRef = useRef<HTMLInputElement>(null)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 50)
-    else { setQuery(''); setResults([]) }
+    else setQuery('')
   }, [open])
 
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    if (!query.trim()) { setResults([]); return }
+  // The whole album is already loaded, so there is nothing to ask the server
+  const q = query.trim().toLowerCase()
+  const results = q ? memories.filter(m => searchText(m).includes(q)) : []
 
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true)
-      const q = query.trim().toLowerCase()
+  function getUrl(id: string) { return signedUrls[id] ?? null }
 
-      // Search memories via caption, place, or date
-      const { data } = await supabase
-        .from('memories')
-        .select(`
-          id, caption, place, memory_date, thumb_url, media_type, page_id,
-          pages!inner ( chapter_id, chapters!inner ( album_id ) )
-        `)
-        .is('deleted_at', null)
-        .eq('pages.chapters.album_id', albumId)
-        .or(`caption.ilike.%${q}%,place.ilike.%${q}%,memory_date.ilike.%${q}%`)
-        .limit(30)
-
-      setResults((data ?? []) as SearchResult[])
-      setLoading(false)
-
-      // Fetch signed URLs for results that don't have one
-      const missing = (data ?? []).filter((m: any) => m.thumb_url && !signedUrls[m.id] && !localUrls[m.id])
-      const fetched: Record<string, string> = {}
-      await Promise.all(missing.map(async (m: any) => {
-        const url = await onNeedSignedUrl(m.id, m.thumb_url)
-        if (url) fetched[m.id] = url
-      }))
-      if (Object.keys(fetched).length > 0) setLocalUrls(prev => ({ ...prev, ...fetched }))
-    }, 300)
-  }, [query])
-
-  function getUrl(id: string) { return signedUrls[id] ?? localUrls[id] ?? null }
-
-  function handleSelect(result: SearchResult) {
+  function handleSelect(result: Memory) {
     onNavigateToPage(result.page_id)
     onClose()
   }
@@ -86,16 +40,12 @@ export default function SearchModal({ albumId, open, onClose, onNavigateToPage, 
           type="search"
           value={query}
           onChange={e => setQuery(e.target.value)}
-          placeholder="Caption, place or date…"
+          placeholder="Caption, story, place or date…"
           className="input-field"
           aria-label="Search memories"
         />
 
-        {loading && (
-          <p className="font-nunito text-sm text-ink/40 text-center py-4">Searching…</p>
-        )}
-
-        {!loading && query && results.length === 0 && (
+        {query.trim() && results.length === 0 && (
           <div className="text-center py-8">
             <p className="font-newsreader text-lg text-ink/50 italic">No memories found for "{query}"</p>
             <p className="font-nunito text-sm text-ink/30 mt-1">Try a different caption, place or date.</p>
@@ -149,7 +99,7 @@ export default function SearchModal({ albumId, open, onClose, onNavigateToPage, 
           </ul>
         )}
 
-        {!query && (
+        {!query.trim() && (
           <p className="font-nunito text-sm text-ink/30 text-center py-6">
             Type to search by caption, place or date.
           </p>
@@ -157,4 +107,11 @@ export default function SearchModal({ albumId, open, onClose, onNavigateToPage, 
       </div>
     </Modal>
   )
+}
+
+function searchText(m: Memory): string {
+  const date = m.memory_date
+    ? `${m.memory_date} ${new Date(m.memory_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`
+    : ''
+  return [m.caption, m.story, m.place, date].join('\n').toLowerCase()
 }
