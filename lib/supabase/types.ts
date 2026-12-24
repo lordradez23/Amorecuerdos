@@ -205,6 +205,10 @@ export interface Database {
     Views: Record<never, never>
     Functions: {
       find_partner: { Args: { name: string }; Returns: { id: string; username: string; display_name: string }[] }
+      save_push_subscription: { Args: { endpoint: string; p256dh: string; auth: string; time_zone: string }; Returns: undefined }
+      remove_push_subscription: { Args: { endpoint: string }; Returns: undefined }
+      notify_partner: { Args: { photo_count: number }; Returns: string | null }
+      take_push_job: { Args: { job: string }; Returns: unknown }
       restore_memory: { Args: { memory_id: string }; Returns: undefined }
       accept_request: { Args: { request_id: string }; Returns: string }
     }

@@ -5,7 +5,7 @@ import MemoryModal from './MemoryModal'
 import Uploader from '@/components/upload/Uploader'
 import Icon from '@/components/ui/Icon'
 import Modal from '@/components/ui/Modal'
-import type { UploadItem } from '@/components/upload/useUploader'
+import { toMemory } from '@/components/upload/useUploader'
 import { SLOT_COUNTS } from '@/lib/album/layouts'
 import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
@@ -43,21 +43,6 @@ export default function PageLayout({
 
   const slotCount = SLOT_COUNTS[page.layout]
   const slots = Array.from({ length: slotCount }, (_, i) => i + 1)
-
-  function handleUploadComplete(item: UploadItem) {
-    const newMemory: Memory = {
-      id: item.id,
-      page_id: item.pageId,
-      slot: item.slot,
-      caption: null, story: null, memory_date: item.memoryDate, place: null,
-      media_url: item.originalPath,
-      thumb_url: item.thumbPath,
-      media_type: item.file.type.startsWith('video/') ? 'video' : 'photo',
-      tilt: parseFloat((Math.random() * 6 - 3).toFixed(2)),
-      deleted_at: null,
-    }
-    onMemoryAdded(newMemory)
-  }
 
   return (
     <>
@@ -99,7 +84,7 @@ export default function PageLayout({
           <Uploader
             albumId={albumId}
             reserveSlots={count => onReserveSlots(uploadingSlot, count)}
-            onComplete={handleUploadComplete}
+            onComplete={item => onMemoryAdded(toMemory(item))}
             onAllDone={() => setUploadingSlot(null)}
           />
         </Modal>
