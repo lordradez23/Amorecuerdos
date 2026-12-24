@@ -41,7 +41,7 @@ export default function SignUpPage() {
       password: form.password,
       options: {
         data: { username: form.username, display_name: form.displayName.trim() },
-        emailRedirectTo: `${process.env.NEXT_PUBLIC_APP_URL}/sign-in`,
+        emailRedirectTo: `${window.location.origin}/sign-in`,
       },
     })
 

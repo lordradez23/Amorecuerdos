@@ -1,5 +1,4 @@
 import { createServerClient } from '@supabase/ssr'
-import { createClient as createServiceClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import type { Database } from '@/lib/supabase/types'
@@ -32,11 +31,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const service = createServiceClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  )
-
   // Fetch all memories with metadata
   const { data: chapters } = await supabase
     .from('chapters')
@@ -68,7 +62,7 @@ export async function GET(req: NextRequest) {
   await Promise.all(
     allMemories.map(async (m: any) => {
       try {
-        const { data } = await service.storage.from('originals').download(m.media_url)
+        const { data } = await supabase.storage.from('originals').download(m.media_url)
         if (!data) return
         const ext = m.media_url.split('.').pop() ?? 'jpg'
         const safeName = (m.caption ?? m.id).replace(/[^a-z0-9]/gi, '_').slice(0, 40)
@@ -77,9 +71,20 @@ export async function GET(req: NextRequest) {
     })
   )
 
-  const zipBuffer = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' })
+  const zipBuffer = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
 
-  return new NextResponse(zipBuffer, {
+  // Streamed because Vercel rejects ordinary responses over 4.5 MB
+  const CHUNK = 256 * 1024
+  let offset = 0
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= zipBuffer.length) { controller.close(); return }
+      controller.enqueue(zipBuffer.slice(offset, offset + CHUNK))
+      offset += CHUNK
+    },
+  })
+
+  return new NextResponse(stream, {
     headers: {
       'Content-Type': 'application/zip',
       'Content-Disposition': `attachment; filename="our-pages-backup-${new Date().toISOString().slice(0, 10)}.zip"`,

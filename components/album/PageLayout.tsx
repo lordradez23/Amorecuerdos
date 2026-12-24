@@ -3,8 +3,11 @@
 import { useState } from 'react'
 import MemoryModal from './MemoryModal'
 import Uploader from '@/components/upload/Uploader'
+import Icon from '@/components/ui/Icon'
+import Modal from '@/components/ui/Modal'
 import type { UploadItem } from '@/components/upload/useUploader'
-import type { Memory, Note, PageData } from '@/lib/album/types'
+import { SLOT_COUNTS } from '@/lib/album/layouts'
+import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Props {
@@ -18,22 +21,22 @@ interface Props {
   onMemoryUpdated: (memoryId: string, patch: Partial<Memory>) => void
   onMemoryDeleted: (memoryId: string) => void
   onMemoryAdded: (memory: Memory) => void
+  onReserveSlots: (slot: number, count: number) => Promise<SlotRef[]>
   onNoteSaved: (note: Note) => void
 }
 
-// Grid configs per layout
+// Grid configs per layout. Pages are portrait, so two photos stack instead of
+// becoming tall strips.
 const SLOT_GRIDS: Record<string, string> = {
   single: 'grid-cols-1 grid-rows-1',
-  two:    'grid-cols-2 grid-rows-1',
-  three:  'grid-cols-2 grid-rows-2',
+  two:    'grid-cols-1 grid-rows-2',
+  three:  'grid-cols-2 grid-rows-2 [&>*:first-child]:col-span-2',
   four:   'grid-cols-2 grid-rows-2',
 }
 
-const SLOT_COUNTS: Record<string, number> = { single: 1, two: 2, three: 3, four: 4 }
-
 export default function PageLayout({
   page, albumId, memberA, memberB, currentUserId,
-  notesByMemory, signedUrls, onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onNoteSaved,
+  notesByMemory, signedUrls, onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onReserveSlots, onNoteSaved,
 }: Props) {
   const [selectedMemory, setSelectedMemory] = useState<Memory | null>(null)
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null)
@@ -41,11 +44,11 @@ export default function PageLayout({
   const slotCount = SLOT_COUNTS[page.layout]
   const slots = Array.from({ length: slotCount }, (_, i) => i + 1)
 
-  function handleUploadComplete(item: UploadItem, slot: number) {
+  function handleUploadComplete(item: UploadItem) {
     const newMemory: Memory = {
       id: item.id,
-      page_id: page.id,
-      slot,
+      page_id: item.pageId,
+      slot: item.slot,
       caption: null, story: null, memory_date: null, place: null,
       media_url: item.originalPath,
       thumb_url: item.thumbPath,
@@ -54,12 +57,11 @@ export default function PageLayout({
       deleted_at: null,
     }
     onMemoryAdded(newMemory)
-    setUploadingSlot(null)
   }
 
   return (
     <>
-      <div className={`grid ${SLOT_GRIDS[page.layout]} gap-3 w-full h-full p-4`}>
+      <div className={`grid ${SLOT_GRIDS[page.layout]} gap-4 sm:gap-6 w-full h-full px-5 pt-5 pb-9 sm:px-7 sm:pt-7 sm:pb-10`}>
         {slots.map(slot => {
           const memory = page.memories.find(m => m.slot === slot && !m.deleted_at)
 
@@ -78,42 +80,29 @@ export default function PageLayout({
           return (
             <div
               key={slot}
-              className="relative flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-fold hover:border-plum/40 transition-colors cursor-pointer group min-h-[120px]"
+              className="min-w-0 min-h-0 flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-fold bg-page/60 hover:border-plum/50 hover:bg-blush/20 text-ink/60 hover:text-plum transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum"
               onClick={() => setUploadingSlot(slot)}
               role="button"
               tabIndex={0}
               onKeyDown={e => e.key === 'Enter' && setUploadingSlot(slot)}
               aria-label={`Add photo to slot ${slot}`}
             >
-              <svg className="w-6 h-6 text-ink/20 group-hover:text-plum/40 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.5v15m7.5-7.5h-15" />
-              </svg>
-              <span className="font-nunito text-xs text-ink/30 group-hover:text-plum/40 mt-1 transition-colors">Add photo</span>
+              <Icon d="M12 4.5v15m7.5-7.5h-15" className="w-6 h-6" />
+              <span className="font-nunito text-sm">Add photo</span>
             </div>
           )
         })}
       </div>
 
-      {/* Inline uploader modal for empty slot */}
       {uploadingSlot !== null && (
-        <div className="fixed inset-0 z-40 bg-ink/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setUploadingSlot(null)}>
-          <div className="bg-white rounded-2xl p-6 w-full max-w-md" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-newsreader text-lg text-ink">Add to slot {uploadingSlot}</h3>
-              <button onClick={() => setUploadingSlot(null)} className="text-ink/40 hover:text-ink" aria-label="Close">
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <Uploader
-              albumId={albumId}
-              pageId={page.id}
-              slot={uploadingSlot}
-              onComplete={item => handleUploadComplete(item, uploadingSlot)}
-            />
-          </div>
-        </div>
+        <Modal open onClose={() => setUploadingSlot(null)} title="Add photos or videos" size="sm">
+          <Uploader
+            albumId={albumId}
+            reserveSlots={count => onReserveSlots(uploadingSlot, count)}
+            onComplete={handleUploadComplete}
+            onAllDone={() => setUploadingSlot(null)}
+          />
+        </Modal>
       )}
 
       {/* Memory detail modal */}
@@ -143,12 +132,13 @@ export default function PageLayout({
 }
 
 function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl: string | null; onClick: () => void }) {
-  const tilt = memory.tilt ?? 0
+  // Gentler than the stored tilt, so wide prints don't overlap
+  const tilt = (memory.tilt ?? 0) / 2
 
   return (
     <button
       onClick={onClick}
-      className="relative w-full h-full min-h-[120px] group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum rounded-sm"
+      className="relative w-full h-full min-w-0 min-h-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum rounded-sm"
       aria-label={memory.caption ?? 'View memory'}
     >
       <div
@@ -157,26 +147,16 @@ function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl:
       >
         {/* Print border */}
         <div className="w-full h-full shadow-print rounded-sm overflow-hidden bg-white p-1.5">
-          {memory.media_type === 'video' ? (
-            <div className="w-full h-full bg-ink/10 flex items-center justify-center rounded-sm">
-              <svg className="w-8 h-8 text-ink/40" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            </div>
-          ) : signedUrl ? (
-            <img
-              src={signedUrl}
-              alt={memory.caption ?? 'Memory photo'}
-              className="w-full h-full object-cover rounded-sm"
-            />
-          ) : (
-            <div className="w-full h-full bg-fold/30 rounded-sm flex items-center justify-center">
-              <svg className="w-6 h-6 text-ink/20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1}
-                  d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909" />
-              </svg>
-            </div>
-          )}
+          <div className="relative w-full h-full rounded-sm overflow-hidden bg-blush/30">
+            {signedUrl && (
+              <img src={signedUrl} alt={memory.caption ?? 'Memory photo'} className="w-full h-full object-cover" />
+            )}
+            {memory.media_type === 'video' && (
+              <span className="absolute inset-0 m-auto w-12 h-12 flex items-center justify-center rounded-full bg-ink/60 text-white">
+                <Icon d="M8 5v14l11-7z" filled className="w-6 h-6" />
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Photo corners */}
@@ -188,8 +168,8 @@ function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl:
 
       {/* Caption overlay */}
       {memory.caption && (
-        <div className="absolute bottom-3 left-0 right-0 flex justify-center pointer-events-none">
-          <span className="font-caveat text-sm text-ink/70 bg-white/80 px-2 py-0.5 rounded">
+        <div className="absolute bottom-3 inset-x-3 flex justify-center pointer-events-none">
+          <span className="font-caveat text-base leading-tight text-ink bg-white/90 px-2 py-0.5 rounded truncate">
             {memory.caption}
           </span>
         </div>

@@ -9,6 +9,8 @@ const nextConfig = {
       },
     ],
   },
+  // Next's round dev button sits on top of the phone tab bar
+  devIndicators: false,
   serverExternalPackages: ['sharp'],
   // Old pages, now part of the album
   async redirects() {

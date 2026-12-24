@@ -1,6 +1,8 @@
+import InstallButton from '@/components/pwa/InstallButton'
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className="min-h-screen bg-page flex items-center justify-center p-4">
+    <main className="min-h-dvh bg-page flex items-center justify-center p-4">
       <div
         className="fixed inset-0 pointer-events-none"
         style={{
@@ -11,6 +13,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       />
       <div className="relative w-full max-w-sm animate-fade-in">
         {children}
+        <InstallButton className="mt-4 w-full h-11 rounded-lg border border-plum/30 font-nunito text-sm font-semibold text-plum hover:bg-plum/5 transition-colors" />
       </div>
     </main>
   )

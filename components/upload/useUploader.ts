@@ -1,15 +1,18 @@
 'use client'
 
-import { useState, useCallback, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { validateFile, validationErrorMessage, ACCEPTED_IMAGE_TYPES } from '@/lib/utils/fileValidation'
-import { compressImage, makeThumbnail } from '@/lib/utils/imageCompression'
+import { compressImage, makeThumbnail, makeVideoThumbnail } from '@/lib/utils/imageCompression'
 import { createClient } from '@/lib/supabase/client'
+import type { SlotRef } from '@/lib/album/types'
 
 export type UploadStatus = 'idle' | 'compressing' | 'uploading' | 'done' | 'error' | 'retrying'
 
 export interface UploadItem {
   id: string          // memoryId (pre-generated)
   file: File
+  pageId: string
+  slot: number
   status: UploadStatus
   progress: number    // 0-100
   error: string | null
@@ -20,34 +23,53 @@ export interface UploadItem {
 
 interface UseUploaderOptions {
   albumId: string
-  pageId: string
-  slot: number
+  reserveSlots: (count: number) => Promise<SlotRef[]>
   onComplete: (item: UploadItem) => void
+  onAllDone: () => void
 }
 
-export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOptions) {
+export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: UseUploaderOptions) {
   const [items, setItems] = useState<UploadItem[]>([])
   const abortRefs = useRef<Map<string, AbortController>>(new Map())
+  // Files not yet in the album: waiting, uploading or failed
+  const unfinished = useRef<Set<string>>(new Set())
+  const mounted = useRef(true)
   const supabase = createClient()
+
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   function updateItem(id: string, patch: Partial<UploadItem>) {
     setItems(prev => prev.map(i => i.id === id ? { ...i, ...patch } : i))
   }
 
-  const upload = useCallback(async (files: FileList | File[]) => {
-    const fileArray = Array.from(files)
+  async function upload(files: File[], onErrors: (errors: string[]) => void) {
     const validationErrors: string[] = []
 
-    const validFiles = fileArray.filter(f => {
+    const validFiles = files.filter(f => {
       const err = validateFile(f)
       if (err) { validationErrors.push(validationErrorMessage(err)); return false }
       return true
     })
 
-    // Add items to state immediately so UI shows them
-    const newItems: UploadItem[] = validFiles.map(f => ({
+    if (validationErrors.length > 0) onErrors(validationErrors)
+    if (validFiles.length === 0) return
+
+    let spots: SlotRef[]
+    try {
+      spots = await reserveSlots(validFiles.length)
+    } catch (err) {
+      onErrors([...validationErrors, err instanceof Error ? err.message : 'Upload failed.'])
+      return
+    }
+
+    // Show them all immediately, in place of any earlier batch
+    const newItems: UploadItem[] = validFiles.map((f, i) => ({
       id: crypto.randomUUID(),
       file: f,
+      ...spots[i],
       status: 'idle' as UploadStatus,
       progress: 0,
       error: null,
@@ -56,20 +78,27 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
       previewUrl: URL.createObjectURL(f),
     }))
 
-    setItems(prev => [...prev, ...newItems])
+    unfinished.current = new Set(newItems.map(i => i.id))
+    setItems(newItems)
 
     // Process each file
     for (const item of newItems) {
-      await processFile(item, albumId, pageId, slot)
+      // Cancelled while it was waiting
+      if (unfinished.current.has(item.id)) await processFile(item)
     }
+    if (validationErrors.length === 0) finishIfDone()
+  }
 
-    return validationErrors
-  }, [albumId, pageId, slot])
+  function finishIfDone() {
+    if (mounted.current && unfinished.current.size === 0) onAllDone()
+  }
 
-  async function processFile(item: UploadItem, albumId: string, pageId: string, slot: number, isRetry = false) {
-    const { id, file } = item
+  async function processFile(item: UploadItem, isRetry = false) {
+    const { id, file, pageId, slot } = item
     const isImage = ACCEPTED_IMAGE_TYPES.includes(file.type)
 
+    const abort = new AbortController()
+    abortRefs.current.set(id, abort)
     updateItem(id, { status: isRetry ? 'retrying' : 'compressing', progress: 0, error: null })
 
     // Insert memory row first to get the ID
@@ -85,8 +114,6 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
     }
 
     const memoryId = memory.id
-    const abort = new AbortController()
-    abortRefs.current.set(id, abort)
 
     try {
       let originalBlob: Blob = file
@@ -98,6 +125,8 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
           compressImage(file),
           makeThumbnail(file),
         ])
+      } else {
+        thumbBlob = await makeVideoThumbnail(file)
       }
 
       updateItem(id, { status: 'uploading', progress: 20 })
@@ -126,9 +155,9 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
 
       updateItem(id, { progress: 65 })
 
-      // Upload thumb (images only)
+      // Upload thumb (a video has none if the browser couldn't decode it)
       let thumbPath: string | null = null
-      if (isImage && thumbBlob) {
+      if (thumbBlob) {
         const thumbForm = new FormData()
         thumbForm.append('file', new File([thumbBlob], file.name, { type: 'image/jpeg' }))
         thumbForm.append('albumId', albumId)
@@ -151,6 +180,7 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
       }).eq('id', memoryId)
       if (updateError) throw updateError
 
+      unfinished.current.delete(id)
       updateItem(id, { status: 'done', progress: 100, originalPath, thumbPath })
       onComplete({ ...item, id: memoryId, status: 'done', originalPath, thumbPath })
     } catch (err: any) {
@@ -163,14 +193,16 @@ export function useUploader({ albumId, pageId, slot, onComplete }: UseUploaderOp
     }
   }
 
-  function retry(id: string) {
+  async function retry(id: string) {
     const item = items.find(i => i.id === id)
     if (!item) return
-    processFile(item, albumId, pageId, slot, true)
+    await processFile(item, true)
+    finishIfDone()
   }
 
   function cancel(id: string) {
     abortRefs.current.get(id)?.abort()
+    unfinished.current.delete(id)
     setItems(prev => prev.filter(i => i.id !== id))
   }
 

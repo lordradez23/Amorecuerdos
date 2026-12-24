@@ -13,4 +13,7 @@ export interface PageData {
   memories: Memory[]
 }
 
+/** A place for one photo on a page */
+export interface SlotRef { pageId: string; slot: number }
+
 export interface Chapter { id: string; title: string; position: number; pages: PageData[] }

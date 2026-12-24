@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { redirect, notFound } from 'next/navigation'
+import { redirect } from 'next/navigation'
 import AlbumShell from './AlbumShell'
 
 export default async function AlbumPage({ params }: { params: Promise<{ albumId: string }> }) {
@@ -15,7 +15,9 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
     .eq('id', albumId)
     .single()
 
-  if (!album || (album.member_a !== user.id && album.member_b !== user.id)) notFound()
+  // Accepting a partner request moves one person to the other's album, so an
+  // old address leads home rather than to a 404
+  if (!album || (album.member_a !== user.id && album.member_b !== user.id)) redirect('/')
 
   // Member profiles
   const { data: profiles } = await supabase
@@ -62,7 +64,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
     .is('deleted_at', null)
     .order('position')
 
-  // Sort pages and filter deleted memories
+  // Sort pages and filter out memories that are deleted or still uploading
   const chapters = (chaptersRaw ?? []).map(c => ({
     ...c,
     pages: (c.pages ?? [])
@@ -70,7 +72,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
       .sort((a: any, b: any) => a.position - b.position)
       .map((p: any) => ({
         ...p,
-        memories: (p.memories ?? []).filter((m: any) => !m.deleted_at),
+        memories: (p.memories ?? []).filter((m: any) => !m.deleted_at && m.media_url),
       })),
   }))
 

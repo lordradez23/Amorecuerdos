@@ -96,19 +96,20 @@ export default function MemoryModal({
   const partnerNote = notes.find(n => n.author_id !== currentUserId)
 
   return (
-    <Modal open={open} onClose={onClose} size="lg">
-      <div className="flex flex-col gap-5">
+    <Modal open={open} onClose={onClose} title={isVideo ? 'Video' : 'Photo'} size="lg">
+      <div className="grid gap-6 md:grid-cols-2">
         {/* Media */}
         {mediaUrl && (
-          <div className="rounded-xl overflow-hidden bg-fold/20 max-h-72 flex items-center justify-center">
+          <div className="rounded-xl overflow-hidden bg-fold/20 flex items-center justify-center self-start">
             {isVideo ? (
-              <video src={mediaUrl} controls className="max-h-72 w-full object-contain" />
+              <video src={mediaUrl} controls playsInline className="max-h-[45dvh] md:max-h-[65dvh] w-full object-contain" />
             ) : (
-              <img src={mediaUrl} alt={memory.caption ?? 'Memory'} className="max-h-72 w-full object-contain" />
+              <img src={mediaUrl} alt={memory.caption ?? 'Memory'} className="max-h-[45dvh] md:max-h-[65dvh] w-full object-contain" />
             )}
           </div>
         )}
 
+        <div className={`flex flex-col gap-5 min-w-0 ${mediaUrl ? '' : 'md:col-span-2'}`}>
         {error && <p role="alert" className="font-nunito text-sm text-red-600">{error}</p>}
 
         {/* View mode */}
@@ -122,12 +123,12 @@ export default function MemoryModal({
             )}
             <div className="flex gap-4 flex-wrap">
               {memory.memory_date && (
-                <span className="font-nunito text-sm text-ink/50">
+                <span className="font-nunito text-sm text-ink/70">
                   📅 {new Date(memory.memory_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
                 </span>
               )}
               {memory.place && (
-                <span className="font-nunito text-sm text-ink/50">📍 {memory.place}</span>
+                <span className="font-nunito text-sm text-ink/70">📍 {memory.place}</span>
               )}
             </div>
           </div>
@@ -146,7 +147,7 @@ export default function MemoryModal({
 
         {/* Notes section */}
         <div className="border-t border-fold/60 pt-4 flex flex-col gap-3">
-          <p className="font-nunito text-xs text-ink/40 uppercase tracking-wide">Notes</p>
+          <p className="font-nunito text-sm text-ink/70 font-semibold">Notes</p>
 
           {/* Partner's note (read-only) */}
           {partnerNote && (
@@ -177,7 +178,7 @@ export default function MemoryModal({
           <div className="flex justify-between items-center border-t border-fold/60 pt-4">
             {!confirmDelete ? (
               <>
-                <button onClick={() => setConfirmDelete(true)} className="font-nunito text-sm text-red-400 hover:text-red-600">
+                <button onClick={() => setConfirmDelete(true)} className="font-nunito text-sm text-red-700 hover:underline py-2">
                   Move to bin
                 </button>
                 <button onClick={() => setEditing(true)} className="btn-primary text-sm px-4 py-2">Edit</button>
@@ -191,6 +192,7 @@ export default function MemoryModal({
             )}
           </div>
         )}
+        </div>
       </div>
     </Modal>
   )

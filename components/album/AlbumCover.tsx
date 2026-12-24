@@ -1,11 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { CLOTH_COLOURS } from '@/lib/utils/clothColours'
 import { ACCEPTED_IMAGE_TYPES, validateFile, validationErrorMessage } from '@/lib/utils/fileValidation'
 import { compressImage } from '@/lib/utils/imageCompression'
+import Field from '@/components/ui/Field'
+
+const LIGHT_CLOTHS = ['#A8B7A5', '#E8CBD2', '#E8E0D0']
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Album {
@@ -33,6 +36,15 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
+
+  // Pick up changes the other person makes, but never over an edit in progress
+  useEffect(() => {
+    if (editing) return
+    setTitle(album.title)
+    setColour(album.cloth_colour)
+  }, [album.title, album.cloth_colour])
+  // The link changes on every refresh, the photo only when its path does
+  useEffect(() => { setLocalCoverUrl(coverUrl) }, [album.cover_photo])
 
   const nameA = memberA?.display_name ?? ''
   const nameB = memberB?.display_name ?? ''
@@ -96,6 +108,8 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
 
       const { error } = await supabase.from('albums').update({ cover_photo: body.path }).eq('id', album.id)
       if (error) throw error
+      // Each cover has its own path, so clear out the one it replaced
+      if (album.cover_photo) await supabase.storage.from('originals').remove([album.cover_photo])
       setLocalCoverUrl(URL.createObjectURL(photo))
       router.refresh()
     } catch (err) {
@@ -105,13 +119,19 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
     }
   }
 
+  // White text is unreadable on the pale cloths
+  const light = LIGHT_CLOTHS.includes(colour)
+  const outlineButton = `h-11 px-4 rounded-lg border font-nunito text-sm font-semibold transition-colors ${
+    light ? 'border-ink/30 hover:bg-ink/10' : 'border-white/40 hover:bg-white/10'
+  }`
+
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6" style={clothStyle}>
-      <div className="w-full max-w-sm flex flex-col items-center gap-6 animate-fade-in">
+    <div className={`min-h-dvh flex flex-col items-center justify-center px-6 py-10 ${light ? 'text-ink' : 'text-white'}`} style={clothStyle}>
+      <div className="w-full max-w-sm flex flex-col items-center gap-8 animate-fade-in">
 
         {/* Cover photo */}
         <div
-          className="relative w-64 h-80 bg-white/20 rounded-sm overflow-hidden"
+          className={`relative bg-white/20 rounded-sm overflow-hidden ${editing ? 'w-36 h-44' : 'aspect-[5/6] h-[min(18rem,42dvh)] sm:h-[min(22rem,45dvh)]'}`}
           style={{
             boxShadow: '0 0 0 8px rgba(255,255,255,0.9), 0 8px 32px rgba(0,0,0,0.3)',
             transform: 'rotate(-1deg)',
@@ -120,12 +140,12 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
           {localCoverUrl ? (
             <img src={localCoverUrl} alt="Album cover" className="w-full h-full object-cover" />
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-white/60">
+            <div className="w-full h-full flex flex-col items-center justify-center gap-2">
               <svg className="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1}
                   d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909M3 3h18M3 21h18" />
               </svg>
-              <span className="font-nunito text-xs">Add cover photo</span>
+              <span className="font-nunito text-sm">No cover photo yet</span>
             </div>
           )}
 
@@ -143,75 +163,50 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
           ))}
         </div>
 
-        {/* Title & names */}
         {editing ? (
-          <div className="w-full flex flex-col gap-3 bg-white/10 backdrop-blur-sm rounded-2xl p-4">
-            <input
-              value={title}
-              onChange={e => setTitle(e.target.value)}
-              className="input-field text-center font-newsreader text-lg"
-              placeholder="Album title"
-            />
-            <div className="flex flex-wrap gap-2 justify-center">
-              {CLOTH_COLOURS.map(c => (
-                <button
-                  key={c.value}
-                  onClick={() => setColour(c.value)}
-                  title={c.name}
-                  className="w-7 h-7 rounded-full border-2 transition-transform hover:scale-110"
-                  style={{
-                    backgroundColor: c.value,
-                    borderColor: colour === c.value ? 'white' : 'transparent',
-                    boxShadow: colour === c.value ? '0 0 0 1px rgba(0,0,0,0.2)' : 'none',
-                  }}
-                  aria-label={c.name}
-                  aria-pressed={colour === c.value}
-                />
-              ))}
+          <div className="w-full flex flex-col gap-5 bg-white text-ink rounded-2xl p-5 shadow-lg">
+            <Field id="album-title" label="Album title" value={title} onChange={setTitle} />
+            <div className="flex flex-col gap-2">
+              <span className="font-nunito text-sm text-ink/70">Cover colour</span>
+              <div className="flex justify-between">
+                {CLOTH_COLOURS.map(c => (
+                  <button
+                    key={c.value}
+                    onClick={() => setColour(c.value)}
+                    title={c.name}
+                    className={`w-8 h-8 sm:w-10 sm:h-10 rounded-full border border-ink/10 ${colour === c.value ? 'ring-2 ring-plum ring-offset-2' : ''}`}
+                    style={{ backgroundColor: c.value }}
+                    aria-label={c.name}
+                    aria-pressed={colour === c.value}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="text-xs text-white/60 font-nunito text-center mb-1">Cover photo</div>
-            <label className={`btn-ghost bg-white/10 text-white hover:bg-white/20 text-center cursor-pointer focus-within:ring-2 focus-within:ring-white ${uploading ? 'opacity-50 pointer-events-none' : ''}`}>
-              {uploading ? 'Uploading…' : localCoverUrl ? 'Change photo' : 'Choose photo'}
+            <label className={`h-11 flex items-center justify-center rounded-lg border border-plum/30 font-nunito text-sm font-semibold text-plum hover:bg-plum/5 cursor-pointer focus-within:ring-2 focus-within:ring-plum ${uploading ? 'opacity-50 pointer-events-none' : ''}`}>
+              {uploading ? 'Uploading…' : localCoverUrl ? 'Change cover photo' : 'Choose cover photo'}
               <input type="file" accept={ACCEPTED_IMAGE_TYPES.join(',')} onChange={handleCoverPicked} disabled={uploading} className="sr-only" />
             </label>
             {error && <p role="alert" className="font-nunito text-sm text-red-700 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
-            <div className="flex gap-2 mt-1">
-              <button onClick={cancel} className="flex-1 btn-ghost bg-white/10 text-white hover:bg-white/20">Cancel</button>
+            <div className="flex gap-3">
+              <button onClick={cancel} className="flex-1 btn-ghost">Cancel</button>
               <button onClick={save} disabled={saving} className="flex-1 btn-primary">{saving ? 'Saving…' : 'Save'}</button>
             </div>
           </div>
         ) : (
-          <div className="text-center flex flex-col gap-2">
-            <h1 className="font-newsreader text-3xl text-white drop-shadow">{title}</h1>
-            {nameA && nameB && (
-              <p className="font-caveat text-xl text-white/80">{nameA} & {nameB}</p>
-            )}
-          </div>
-        )}
+          <>
+            <div className="text-center flex flex-col gap-1">
+              <h1 className="font-newsreader text-4xl break-words">{title}</h1>
+              {nameA && nameB && <p className="font-caveat text-2xl">{nameA} & {nameB}</p>}
+            </div>
 
-        {/* Actions */}
-        <div className="flex gap-3">
-          {!editing && (
-            <button
-              onClick={() => setEditing(true)}
-              className="font-nunito text-sm text-white/60 hover:text-white transition-colors"
-              aria-label="Edit cover"
-            >
-              Edit cover
-            </button>
-          )}
-          <button
-            onClick={onEnter}
-            className="btn-primary bg-white/20 hover:bg-white/30 text-white border border-white/30 backdrop-blur-sm"
-          >
-            Open album →
-          </button>
-        </div>
-
-        {partnerLabel && !editing && (
-          <button onClick={onPartner} className="font-nunito text-sm text-white/80 hover:text-white underline underline-offset-4 transition-colors">
-            {partnerLabel}
-          </button>
+            <div className="w-full max-w-xs flex flex-col gap-3">
+              <button onClick={onEnter} className="h-12 rounded-lg bg-white text-ink font-nunito font-semibold shadow-sm hover:bg-white/90 transition-colors">
+                Open album
+              </button>
+              {partnerLabel && <button onClick={onPartner} className={outlineButton}>{partnerLabel}</button>}
+              <button onClick={() => setEditing(true)} className={outlineButton}>Edit cover</button>
+            </div>
+          </>
         )}
       </div>
     </div>

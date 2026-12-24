@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import PageLayout from './PageLayout'
-import type { Memory, Note, PageData } from '@/lib/album/types'
+import Icon from '@/components/ui/Icon'
+import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Props {
@@ -18,26 +19,29 @@ interface Props {
   onMemoryUpdated: (pageId: string, memoryId: string, patch: Partial<Memory>) => void
   onMemoryDeleted: (pageId: string, memoryId: string) => void
   onMemoryAdded: (pageId: string, memory: Memory) => void
+  onReserveSlots: (pageId: string, slot: number, count: number) => Promise<SlotRef[]>
   onNoteSaved: (note: Note) => void
+  onOpenChapters: () => void
 }
 
 export default function PageSpread({
   pages, currentIndex, albumId, memberA, memberB, currentUserId,
   notesByMemory, signedUrls, onNavigate,
-  onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onNoteSaved,
+  onMemoryUpdated, onMemoryDeleted, onMemoryAdded, onReserveSlots, onNoteSaved, onOpenChapters,
 }: Props) {
-  const [turning, setTurning] = useState<'left' | 'right' | null>(null)
-  // Pages on screen at once: two on desktop, one on a phone
+  const [turning, setTurning] = useState(false)
+  // Pages on screen at once: two on a computer, one on phones and tablets
   const [step, setStep] = useState(2)
   const touchStartX = useRef<number | null>(null)
 
-  const leftPage = pages[currentIndex] ?? null
-  const rightPage = pages[currentIndex + 1] ?? null
-  const canPrev = currentIndex > 0
-  const canNext = currentIndex + step < pages.length
+  // An open book always starts on an odd page: 1–2, 3–4, …
+  const start = currentIndex - (currentIndex % step)
+  const visiblePages = pages.slice(start, start + step)
+  const canPrev = start > 0
+  const canNext = start + step < pages.length
 
   useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 768px)')
+    const desktop = window.matchMedia('(min-width: 1024px)')
     const update = () => setStep(desktop.matches ? 2 : 1)
     update()
     desktop.addEventListener('change', update)
@@ -47,12 +51,12 @@ export default function PageSpread({
   const navigate = useCallback((dir: 'prev' | 'next') => {
     if (dir === 'prev' && !canPrev) return
     if (dir === 'next' && !canNext) return
-    setTurning(dir === 'next' ? 'right' : 'left')
+    setTurning(true)
     setTimeout(() => {
-      onNavigate(dir === 'next' ? currentIndex + step : Math.max(0, currentIndex - step))
-      setTurning(null)
-    }, 350)
-  }, [canPrev, canNext, currentIndex, step, onNavigate])
+      onNavigate(dir === 'next' ? start + step : start - step)
+      setTurning(false)
+    }, 200)
+  }, [canPrev, canNext, start, step, onNavigate])
 
   // Keyboard navigation
   useEffect(() => {
@@ -68,6 +72,8 @@ export default function PageSpread({
 
   // Touch/swipe
   function onTouchStart(e: React.TouchEvent) {
+    // React also sends touches made in pop-ups opened from this page
+    if (!e.currentTarget.contains(e.target as Node)) return
     touchStartX.current = e.touches[0].clientX
   }
   function onTouchEnd(e: React.TouchEvent) {
@@ -87,131 +93,77 @@ export default function PageSpread({
           </svg>
         </div>
         <p className="font-newsreader text-xl text-ink/60 italic">Your album is empty.</p>
-        <p className="font-nunito text-sm text-ink/40">Add a chapter and a page to get started.</p>
+        <p className="font-nunito text-sm text-ink/60">Add a chapter and a page to get started.</p>
+        <button onClick={onOpenChapters} className="btn-primary mt-2">Open chapters</button>
       </div>
     )
   }
 
+  // Sized to fit the space both ways, with a minimum so photos stay usable on
+  // short screens, where the area scrolls instead
+  const sheet = step === 2
+    ? { width: 'min(100cqw, max(150cqh, 36rem))', aspectRatio: '3 / 2' }
+    : { width: 'min(100cqw, max(75cqh, 16rem))', aspectRatio: '3 / 4' }
+
   return (
-    <div
-      className="flex-1 flex flex-col"
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
-    >
-      {/* Spread */}
-      <div
-        className={`flex-1 flex transition-opacity duration-300 ${turning ? 'opacity-0' : 'opacity-100'}`}
-        style={{ perspective: '1200px' }}
-      >
-        {/* Desktop: two-page spread */}
-        <div className="hidden md:flex flex-1 gap-0">
-          {/* Left page */}
-          <div className="flex-1 bg-white border-r border-fold/40 relative" style={{ boxShadow: 'inset -6px 0 18px rgba(45,41,56,0.06)' }}>
-            {leftPage ? (
+    <div className="flex-1 min-w-0 flex flex-col" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div className="flex-1 min-h-0 flex overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8" style={{ containerType: 'size' }}>
+        <div
+          className={`m-auto flex-shrink-0 flex bg-white rounded-lg border border-fold/60 shadow-md transition-opacity duration-200 ${turning ? 'opacity-0' : 'opacity-100'}`}
+          style={sheet}
+        >
+          {visiblePages.map((page, i) => (
+            <div
+              key={page.id}
+              className="relative flex-1 min-w-0"
+              style={step === 2 ? { boxShadow: `inset ${i === 0 ? -6 : 6}px 0 18px rgba(45,41,56,0.06)` } : undefined}
+            >
               <PageLayout
-                page={leftPage}
+                page={page}
                 albumId={albumId}
                 memberA={memberA}
                 memberB={memberB}
                 currentUserId={currentUserId}
                 notesByMemory={notesByMemory}
                 signedUrls={signedUrls}
-                onMemoryUpdated={(mid, patch) => onMemoryUpdated(leftPage.id, mid, patch)}
-                onMemoryDeleted={mid => onMemoryDeleted(leftPage.id, mid)}
-                onMemoryAdded={m => onMemoryAdded(leftPage.id, m)}
+                onMemoryUpdated={(mid, patch) => onMemoryUpdated(page.id, mid, patch)}
+                onMemoryDeleted={mid => onMemoryDeleted(page.id, mid)}
+                onMemoryAdded={m => onMemoryAdded(m.page_id, m)}
+                onReserveSlots={(slot, count) => onReserveSlots(page.id, slot, count)}
                 onNoteSaved={onNoteSaved}
               />
-            ) : (
-              <EmptyPage />
-            )}
-            {/* Page number */}
-            <span className="absolute bottom-3 left-4 font-nunito text-xs text-ink/30">{currentIndex + 1}</span>
-          </div>
-
-          {/* Centre fold */}
-          <div className="w-px bg-fold/60 shadow-fold" aria-hidden="true" />
-
-          {/* Right page */}
-          <div className="flex-1 bg-white relative" style={{ boxShadow: 'inset 6px 0 18px rgba(45,41,56,0.06)' }}>
-            {rightPage ? (
-              <PageLayout
-                page={rightPage}
-                albumId={albumId}
-                memberA={memberA}
-                memberB={memberB}
-                currentUserId={currentUserId}
-                notesByMemory={notesByMemory}
-                signedUrls={signedUrls}
-                onMemoryUpdated={(mid, patch) => onMemoryUpdated(rightPage.id, mid, patch)}
-                onMemoryDeleted={mid => onMemoryDeleted(rightPage.id, mid)}
-                onMemoryAdded={m => onMemoryAdded(rightPage.id, m)}
-                onNoteSaved={onNoteSaved}
-              />
-            ) : (
-              <EmptyPage />
-            )}
-            <span className="absolute bottom-3 right-4 font-nunito text-xs text-ink/30">{currentIndex + 2}</span>
-          </div>
-        </div>
-
-        {/* Mobile: single page */}
-        <div className="flex md:hidden flex-1 bg-white">
-          {leftPage ? (
-            <PageLayout
-              page={leftPage}
-              albumId={albumId}
-              memberA={memberA}
-              memberB={memberB}
-              currentUserId={currentUserId}
-              notesByMemory={notesByMemory}
-              signedUrls={signedUrls}
-              onMemoryUpdated={(mid, patch) => onMemoryUpdated(leftPage.id, mid, patch)}
-              onMemoryDeleted={mid => onMemoryDeleted(leftPage.id, mid)}
-              onMemoryAdded={m => onMemoryAdded(leftPage.id, m)}
-              onNoteSaved={onNoteSaved}
-            />
-          ) : <EmptyPage />}
+              <span className="absolute bottom-2 inset-x-0 text-center font-nunito text-xs text-ink/50">{start + i + 1}</span>
+            </div>
+          ))}
+          {visiblePages.length < step && (
+            <div className="flex-1 min-w-0 flex items-center justify-center p-6">
+              <p className="font-newsreader text-lg text-ink/50 italic text-center">The next page is still blank.</p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Navigation bar */}
-      <div className="flex items-center justify-between px-6 py-3 border-t border-fold/40 bg-page/80 backdrop-blur-sm">
-        <button
-          onClick={() => navigate('prev')}
-          disabled={!canPrev}
-          className="flex items-center gap-1.5 font-nunito text-sm text-ink/60 hover:text-plum disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          aria-label="Previous pages"
-        >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-          </svg>
-          Previous
-        </button>
-
-        <span className="font-nunito text-xs text-ink/30">
-          {currentIndex + 1}{step === 2 && currentIndex + 1 < pages.length && `–${currentIndex + 2}`} of {pages.length}
+      {/* Page controls */}
+      <div className="flex items-center justify-center gap-4 pb-3 sm:pb-5 flex-shrink-0">
+        <PagerButton label="Previous pages" d="M15 19l-7-7 7-7" onClick={() => navigate('prev')} disabled={!canPrev} />
+        <span className="font-nunito text-sm text-ink/70 min-w-[6.5rem] text-center">
+          {visiblePages.length === 2 ? `Pages ${start + 1}–${start + 2}` : `Page ${start + 1}`} of {pages.length}
         </span>
-
-        <button
-          onClick={() => navigate('next')}
-          disabled={!canNext}
-          className="flex items-center gap-1.5 font-nunito text-sm text-ink/60 hover:text-plum disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-          aria-label="Next pages"
-        >
-          Next
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-          </svg>
-        </button>
+        <PagerButton label="Next pages" d="M9 5l7 7-7 7" onClick={() => navigate('next')} disabled={!canNext} />
       </div>
     </div>
   )
 }
 
-function EmptyPage() {
+function PagerButton({ label, d, onClick, disabled }: { label: string; d: string; onClick: () => void; disabled: boolean }) {
   return (
-    <div className="w-full h-full flex items-center justify-center">
-      <p className="font-newsreader text-sm text-ink/20 italic">—</p>
-    </div>
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className="w-11 h-11 flex items-center justify-center rounded-full border border-fold bg-white text-ink/70 hover:text-plum hover:border-plum/50 disabled:opacity-40 disabled:pointer-events-none transition-colors"
+    >
+      <Icon d={d} />
+    </button>
   )
 }
