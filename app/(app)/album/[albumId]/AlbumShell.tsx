@@ -213,7 +213,7 @@ export default function AlbumShell({
   async function handleDownload() {
     const a = document.createElement('a')
     a.href = `/api/backup?albumId=${album.id}`
-    a.download = `our-pages-backup-${new Date().toISOString().slice(0, 10)}.zip`
+    a.download = `amorecuerdos-backup-${new Date().toISOString().slice(0, 10)}.zip`
     a.click()
   }
 
