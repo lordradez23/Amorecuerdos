@@ -26,7 +26,7 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
 
   async function addChapter() {
     if (!newChapterTitle.trim()) return
-    const position = chapters.length + 1
+    const position = Math.max(0, ...chapters.map(c => c.position)) + 1
     const { data } = await supabase
       .from('chapters')
       .insert({ album_id: albumId, title: newChapterTitle.trim(), position })
@@ -52,7 +52,7 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
   async function addPage(chapterId: string, layout: typeof LAYOUTS[number]) {
     const chapter = chapters.find(c => c.id === chapterId)
     if (!chapter) return
-    const position = chapter.pages.length + 1
+    const position = Math.max(0, ...chapter.pages.map(p => p.position)) + 1
     const { data } = await supabase
       .from('pages')
       .insert({ chapter_id: chapterId, position, layout })
@@ -118,7 +118,7 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
 
           {confirmDeleteId === chapter.id && (
             <div className="flex flex-col gap-2 p-3 rounded-lg bg-red-50">
-              <p className="font-nunito text-sm text-ink">Delete this chapter and its pages?</p>
+              <p className="font-nunito text-sm text-ink">Delete this chapter and its pages? You can restore it from the bin for 30 days.</p>
               <div className="flex gap-2">
                 <button onClick={() => setConfirmDeleteId(null)} className="flex-1 h-9 rounded-lg font-nunito text-sm text-ink hover:bg-white">Cancel</button>
                 <button onClick={() => deleteChapter(chapter.id)} className="flex-1 h-9 rounded-lg font-nunito text-sm font-semibold text-red-700 hover:bg-white">Delete</button>
