@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { CLOTH_COLOURS } from '@/lib/utils/clothColours'
 import { ACCEPTED_IMAGE_TYPES, validateFile, validationErrorMessage } from '@/lib/utils/fileValidation'
 import { compressImage } from '@/lib/utils/imageCompression'
+import InstallButton from '@/components/pwa/InstallButton'
 import Field from '@/components/ui/Field'
 
 const LIGHT_CLOTHS = ['#A8B7A5', '#E8CBD2', '#E8E0D0']
@@ -204,6 +205,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
                 Open album
               </button>
               {partnerLabel && <button onClick={onPartner} className={outlineButton}>{partnerLabel}</button>}
+              <InstallButton className={outlineButton} />
               <button onClick={() => setEditing(true)} className={outlineButton}>Edit cover</button>
             </div>
           </>
