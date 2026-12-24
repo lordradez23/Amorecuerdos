@@ -165,7 +165,8 @@ Amorecuerdos/
 │       ├── 005_solo_albums.sql     ← Album at sign-up, partner search, combining albums
 │       ├── 006_live_updates.sql    ← Live updates between the two of you
 │       ├── 007_album_name.sql      ← New albums are called Amorecuerdos
-│       └── 008_bin_fixes.sql       ← Restoring photos, deleting their files
+│       ├── 008_bin_fixes.sql       ← Restoring photos, deleting their files
+│       └── 009_notifications.sql   ← Phone notifications and the morning reminder
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -307,6 +308,7 @@ supabase/migrations/005_solo_albums.sql    ← Run fifth
 supabase/migrations/006_live_updates.sql   ← Run sixth
 supabase/migrations/007_album_name.sql     ← Run seventh
 supabase/migrations/008_bin_fixes.sql      ← Run eighth
+supabase/migrations/009_notifications.sql  ← Run ninth
 ```
 
 The second file also creates the three private storage buckets.
@@ -350,6 +352,8 @@ NEXT_PUBLIC_SUPABASE_URL=https://xxxxxxxxxxxx.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 
 ```
+
+`VAPID_PRIVATE_KEY` signs notifications and is only needed where the app is hosted. `npm run setup:push` creates it and stores it in Vercel. Never expose it to the browser.
 
 `NEXT_PUBLIC_` variables are safe to expose to the browser. Never add the `service_role` key here: the app doesn't need it.
 
@@ -487,6 +491,18 @@ You can have one sent request at a time, and cancel it whenever you like.
 ### Android app
 
 The site installs as an app: open it in Chrome and tap **Install app** (sign-in page or More options menu). `app/manifest.ts` describes it, and `public/sw.js` shows an offline page when there is no connection. Nothing private is stored on the phone by the service worker.
+
+### Sharing from the gallery
+
+Once installed, the app is in Android's Share menu for photos and videos. `public/sw.js` catches them, and `ShareModal` asks which chapter they belong in. Phones that installed the app earlier may need to reinstall it to get this.
+
+### Notifications
+
+Each person turns them on under More options → Notifications, for new photos and a reminder at 8 in the morning when there are memories from that day.
+
+The database (`009_notifications.sql`) decides who to tell and leaves a job that can be collected once. `/api/push` collects and sends it. New photos are announced by the phone that added them; the reminder runs hourly with `pg_cron`, for whoever's clock says 8.
+
+Set it up once with `npm run setup:push`, then deploy. The site's address is written in `private.send_on_this_day()`, so change it there if you host the app elsewhere.
 
 ### Live updates
 

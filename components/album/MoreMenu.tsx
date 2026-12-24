@@ -8,7 +8,7 @@ import Icon from '@/components/ui/Icon'
 const ITEM = 'w-full text-left px-4 py-3 font-nunito text-sm text-ink hover:bg-blush/30 transition-colors'
 
 /** Things you need now and then, kept out of the main toolbar */
-export default function MoreMenu({ onBin, onDownload }: { onBin: () => void; onDownload: () => void }) {
+export default function MoreMenu({ onNotifications, onBin, onDownload }: { onNotifications: () => void; onBin: () => void; onDownload: () => void }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -41,6 +41,7 @@ export default function MoreMenu({ onBin, onDownload }: { onBin: () => void; onD
       {open && (
         <div className="absolute right-0 top-full mt-2 z-30 w-52 py-1 bg-white border border-fold/60 rounded-xl shadow-lg overflow-hidden" onClick={() => setOpen(false)}>
           <InstallButton className={ITEM} />
+          <button onClick={onNotifications} className={ITEM}>Notifications</button>
           <button onClick={onDownload} className={ITEM}>Download backup</button>
           <button onClick={onBin} className={ITEM}>Bin</button>
           <div className="border-t border-fold/60 my-1" />

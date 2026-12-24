@@ -6,7 +6,8 @@ import { compressImage, makeThumbnail, makeVideoThumbnail } from '@/lib/utils/im
 import { createClient } from '@/lib/supabase/client'
 import { deleteFiles } from '@/lib/album/bin'
 import { takenDate } from '@/lib/utils/takenDate'
-import type { SlotRef } from '@/lib/album/types'
+import { notifyPartner } from '@/components/pwa/push'
+import type { Memory, SlotRef } from '@/lib/album/types'
 
 export type UploadStatus = 'idle' | 'compressing' | 'uploading' | 'done' | 'error' | 'retrying'
 
@@ -86,18 +87,25 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
     setItems(newItems)
 
     // Process each file
+    let added = 0
     for (const item of newItems) {
       // Cancelled while it was waiting
-      if (unfinished.current.has(item.id)) await processFile(item)
+      if (unfinished.current.has(item.id) && await processFile(item)) added++
     }
+    tellPartner(added)
     if (validationErrors.length === 0) finishIfDone()
+  }
+
+  function tellPartner(added: number) {
+    if (added > 0) notifyPartner(added).catch(() => {})
   }
 
   function finishIfDone() {
     if (mounted.current && unfinished.current.size === 0) onAllDone()
   }
 
-  async function processFile(item: UploadItem, isRetry = false) {
+  /** Whether the file ended up in the album */
+  async function processFile(item: UploadItem, isRetry = false): Promise<boolean> {
     const { id, file, pageId, slot } = item
     const isImage = ACCEPTED_IMAGE_TYPES.includes(file.type)
 
@@ -114,7 +122,7 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
 
     if (memErr || !memory) {
       updateItem(id, { status: 'error', error: 'Could not create memory record.' })
-      return
+      return false
     }
 
     const memoryId = memory.id
@@ -189,6 +197,7 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
       unfinished.current.delete(id)
       updateItem(id, { status: 'done', progress: 100, originalPath, thumbPath })
       onComplete({ ...item, id: memoryId, status: 'done', originalPath, thumbPath, memoryDate })
+      return true
     } catch (err: any) {
       // Don't leave files or an empty memory behind; a retry creates a new one
       const folder = `${albumId}/${memoryId}`
@@ -197,8 +206,9 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
         thumbs: [`${folder}/thumb.jpg`],
       }).catch(() => {})
       await supabase.from('memories').delete().eq('id', memoryId)
-      if (err.name === 'AbortError') return
+      if (err.name === 'AbortError') return false
       updateItem(id, { status: 'error', error: err.message ?? 'Upload failed. Tap to retry.' })
+      return false
     } finally {
       abortRefs.current.delete(id)
     }
@@ -207,7 +217,7 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
   async function retry(id: string) {
     const item = items.find(i => i.id === id)
     if (!item) return
-    await processFile(item, true)
+    if (await processFile(item, true)) tellPartner(1)
     finishIfDone()
   }
 
@@ -225,6 +235,21 @@ export function useUploader({ albumId, reserveSlots, onComplete, onAllDone }: Us
   }
 
   return { items, upload, retry, cancel, clear }
+}
+
+/** The album entry for a finished upload */
+export function toMemory(item: UploadItem): Memory {
+  return {
+    id: item.id,
+    page_id: item.pageId,
+    slot: item.slot,
+    caption: null, story: null, memory_date: item.memoryDate, place: null,
+    media_url: item.originalPath,
+    thumb_url: item.thumbPath,
+    media_type: item.file.type.startsWith('video/') ? 'video' : 'photo',
+    tilt: parseFloat((Math.random() * 6 - 3).toFixed(2)),
+    deleted_at: null,
+  }
 }
 
 function videoExtension(mimeType: string): string {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useUploader } from './useUploader'
 import { ACCEPTED_TYPES } from '@/lib/utils/fileValidation'
 import type { UploadItem } from './useUploader'
@@ -8,6 +8,8 @@ import type { SlotRef } from '@/lib/album/types'
 
 interface Props {
   albumId: string
+  /** Already chosen, so start with these instead of asking */
+  files?: File[]
   /** Finds places in the album for this many files */
   reserveSlots: (count: number) => Promise<SlotRef[]>
   onComplete: (item: UploadItem) => void
@@ -15,7 +17,7 @@ interface Props {
   onAllDone: () => void
 }
 
-export default function Uploader({ albumId, reserveSlots, onComplete, onAllDone }: Props) {
+export default function Uploader({ albumId, files, reserveSlots, onComplete, onAllDone }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const [validationErrors, setValidationErrors] = useState<string[]>([])
@@ -26,6 +28,13 @@ export default function Uploader({ albumId, reserveSlots, onComplete, onAllDone 
     setValidationErrors([])
     await upload(files, setValidationErrors)
   }
+
+  const started = useRef(false)
+  useEffect(() => {
+    if (!files || started.current) return
+    started.current = true
+    handleFiles(files)
+  }, [files])
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault()
@@ -38,7 +47,7 @@ export default function Uploader({ albumId, reserveSlots, onComplete, onAllDone 
   return (
     <div className="flex flex-col gap-4">
       {/* Drop zone */}
-      {!hasActive && <div
+      {!hasActive && !files && <div
         role="button"
         tabIndex={0}
         aria-label="Upload photos or videos"

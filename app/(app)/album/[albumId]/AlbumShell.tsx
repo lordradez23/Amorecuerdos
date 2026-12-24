@@ -10,12 +10,17 @@ import SearchModal from '@/components/album/SearchModal'
 import TimelineModal from '@/components/album/TimelineModal'
 import OnThisDayModal from '@/components/album/OnThisDayModal'
 import BinModal from '@/components/album/BinModal'
+import ShareModal from '@/components/album/ShareModal'
+import NotificationsModal from '@/components/pwa/NotificationsModal'
+import { refreshPush } from '@/components/pwa/push'
+import { takeSharedFiles } from '@/components/pwa/sharedFiles'
+import { toMemory } from '@/components/upload/useUploader'
 import PartnerModal, { type PartnerRequest } from '@/components/album/PartnerModal'
 import MoreMenu from '@/components/album/MoreMenu'
 import Icon from '@/components/ui/Icon'
 import { SLOT_COUNTS, layoutsFor } from '@/lib/album/layouts'
 import { useLiveUpdates } from '@/lib/album/useLiveUpdates'
-import type { Chapter, Memory, Note, SlotRef } from '@/lib/album/types'
+import type { Chapter, Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Album {
@@ -36,7 +41,7 @@ interface Props {
   outgoingRequest: PartnerRequest | null
 }
 
-type Panel = 'partner' | 'search' | 'timeline' | 'onthisday' | 'bin' | null
+type Panel = 'partner' | 'search' | 'timeline' | 'onthisday' | 'bin' | 'notifications' | null
 
 export default function AlbumShell({
   album, memberA, memberB, currentUserId,
@@ -52,10 +57,14 @@ export default function AlbumShell({
   const [currentPageIndex, setCurrentPageIndex] = useState(0)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panel, setPanel] = useState<Panel>(null)
+  const [sharedFiles, setSharedFiles] = useState<File[]>([])
 
   const allPages = chapters.flatMap(c => c.pages)
   const allMemories = allPages.flatMap(p => p.memories).filter(m => !m.deleted_at)
   const currentPage = allPages[currentPageIndex] ?? null
+  const latestPages = useRef(allPages)
+  latestPages.current = allPages
+  const sharedPage = useRef<string | null>(null) // where the first shared photo went
 
   const notesByMemory: Record<string, Note[]> = {}
   notes.forEach(n => {
@@ -64,6 +73,28 @@ export default function AlbumShell({
   })
 
   useLiveUpdates(album.id)
+
+  // Photos shared from the phone's gallery
+  useEffect(() => {
+    takeSharedFiles().then(files => { if (files.length > 0) setSharedFiles(files) }).catch(() => {})
+    refreshPush().catch(() => {})
+  }, [])
+
+  // Tapping the On This Day reminder opens it, whether or not the app was open
+  useEffect(() => {
+    function show(url: string) {
+      if (!url.endsWith('#on-this-day')) return
+      setShowCover(false)
+      setPanel('onthisday')
+    }
+    function onMessage(e: MessageEvent) {
+      if (typeof e.data?.open === 'string') show(e.data.open)
+    }
+    show(window.location.hash)
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname)
+    navigator.serviceWorker?.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
+  }, [])
 
   // Clear out what has been in the bin for over 30 days
   useEffect(() => {
@@ -167,13 +198,35 @@ export default function AlbumShell({
     const chapter = chapters.find(c => c.pages.some(p => p.id === pageId))
     const page = chapter?.pages.find(p => p.id === pageId)
     if (!chapter || !page) throw new Error('This page is no longer in the album.')
+    const others = freeSlots(page).filter(s => s !== slot)
+    return withNewPages(chapter, [slot, ...others].map(s => ({ pageId, slot: s })), count)
+  }
 
-    const taken = page.memories.filter(m => !m.deleted_at).map(m => m.slot)
-    const free = slotsOf(page.layout).filter(s => s !== slot && !taken.includes(s))
-    const spots = [slot, ...free].slice(0, count).map(s => ({ pageId, slot: s }))
+  /** Spots at the end of a chapter, which can be a new one */
+  async function reserveInChapter(target: { id: string } | { title: string }, count: number): Promise<SlotRef[]> {
+    let chapter = 'id' in target ? chapters.find(c => c.id === target.id) : undefined
+    if ('title' in target) {
+      const position = Math.max(0, ...chapters.map(c => c.position)) + 1
+      const { data, error } = await supabase
+        .from('chapters')
+        .insert({ album_id: album.id, title: target.title, position })
+        .select('id, title, position').single()
+      if (error) throw new Error('Could not add the chapter.')
+      const added: Chapter = { ...data, pages: [] }
+      setChapters(prev => prev.some(c => c.id === added.id) ? prev : [...prev, added])
+      chapter = added
+    }
+    if (!chapter) throw new Error('This chapter is no longer in the album.')
+    const last = chapter.pages.at(-1)
+    return withNewPages(chapter, last ? freeSlots(last).map(s => ({ pageId: last.id, slot: s })) : [], count)
+  }
+
+  /** The first `count` of `free`, adding pages to the chapter if there aren't enough */
+  async function withNewPages(chapter: Chapter, free: SlotRef[], count: number): Promise<SlotRef[]> {
+    const spots = free.slice(0, count)
     if (spots.length === count) return spots
 
-    const lastPosition = Math.max(...chapter.pages.map(p => p.position))
+    const lastPosition = Math.max(0, ...chapter.pages.map(p => p.position))
     const { data: added, error } = await supabase
       .from('pages')
       .insert(layoutsFor(count - spots.length).map((layout, i) => ({
@@ -188,6 +241,15 @@ export default function AlbumShell({
       pages: [...c.pages, ...added.filter(a => !c.pages.some(p => p.id === a.id)).map(a => ({ ...a, memories: [] }))],
     }))
     return [...spots, ...added.flatMap(a => slotsOf(a.layout).map(s => ({ pageId: a.id, slot: s })))]
+  }
+
+  function handleSharedDone() {
+    setSharedFiles([])
+    setShowCover(false)
+    // Read through the ref: this runs long after the render it came from
+    const index = latestPages.current.findIndex(p => p.id === sharedPage.current)
+    if (index !== -1) setCurrentPageIndex(index)
+    if (isNarrow()) setSidebarOpen(false)
   }
 
   function handleNoteSaved(note: Note) {
@@ -224,6 +286,18 @@ export default function AlbumShell({
     />
   )
 
+  const shareModal = sharedFiles.length > 0 && (
+    <ShareModal
+      albumId={album.id}
+      files={sharedFiles}
+      chapters={chapters}
+      onReserveSlots={reserveInChapter}
+      onComplete={item => { sharedPage.current ??= item.pageId; handleMemoryAdded(item.pageId, toMemory(item)) }}
+      onAllDone={handleSharedDone}
+      onClose={() => setSharedFiles([])}
+    />
+  )
+
   if (showCover) {
     return (
       <>
@@ -237,6 +311,7 @@ export default function AlbumShell({
           onPartner={() => setPanel('partner')}
         />
         {partnerModal}
+        {shareModal}
       </>
     )
   }
@@ -269,7 +344,7 @@ export default function AlbumShell({
               <span className="hidden lg:inline">{partnerLabel}</span>
             </button>
           )}
-          <MoreMenu onBin={() => setPanel('bin')} onDownload={handleDownload} />
+          <MoreMenu onNotifications={() => setPanel('notifications')} onBin={() => setPanel('bin')} onDownload={handleDownload} />
         </div>
       </header>
 
@@ -327,6 +402,8 @@ export default function AlbumShell({
 
       {/* Panels */}
       {partnerModal}
+      {shareModal}
+      <NotificationsModal open={panel === 'notifications'} onClose={() => setPanel(null)} />
       <SearchModal
         memories={allMemories}
         open={panel === 'search'}
@@ -368,6 +445,11 @@ const ICONS = {
 
 function slotsOf(layout: keyof typeof SLOT_COUNTS) {
   return Array.from({ length: SLOT_COUNTS[layout] }, (_, i) => i + 1)
+}
+
+function freeSlots(page: PageData) {
+  const taken = page.memories.filter(m => !m.deleted_at).map(m => m.slot)
+  return slotsOf(page.layout).filter(s => !taken.includes(s))
 }
 
 /** Below Tailwind's lg the chapter list covers the page instead of sitting beside it */
