@@ -128,6 +128,8 @@ Amorecuerdos/
 ├── components/
 │   ├── album/
 │   │   ├── AlbumCover.tsx          ← Cloth texture cover, title edit, colour picker
+│   │   ├── ClothTheme.tsx          ← Matches buttons and the status bar to the cover
+│   │   ├── FullPhoto.tsx           ← A photo shown only once it is sharp
 │   │   ├── PageSpread.tsx          ← Two-page spread (1024px and up) / single page (smaller)
 │   │   ├── PageLayout.tsx          ← Renders 1–4 memory slots per page
 │   │   ├── ChapterSidebar.tsx      ← Chapter/page navigation + add/rename/delete
@@ -167,7 +169,8 @@ Amorecuerdos/
 │       ├── 006_live_updates.sql    ← Live updates between the two of you
 │       ├── 007_album_name.sql      ← New albums are called Amorecuerdos
 │       ├── 008_bin_fixes.sql       ← Restoring photos, deleting their files
-│       └── 009_notifications.sql   ← Phone notifications and the morning reminder
+│       ├── 009_notifications.sql   ← Phone notifications and the morning reminder
+│       └── 010_confirm_push.sql    ← The notification you get when turning them on
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -310,6 +313,7 @@ supabase/migrations/006_live_updates.sql   ← Run sixth
 supabase/migrations/007_album_name.sql     ← Run seventh
 supabase/migrations/008_bin_fixes.sql      ← Run eighth
 supabase/migrations/009_notifications.sql  ← Run ninth
+supabase/migrations/010_confirm_push.sql   ← Run tenth
 ```
 
 The second file also creates the three private storage buckets.
@@ -430,6 +434,7 @@ They see the request in the same place next time they load their album. If they 
 You can have one sent request at a time, and cancel it whenever you like.
 
 ### Album cover
+- The cover colour also sets the app's accent (`--plum`), darkened on pale cloths so it stays readable
 - Cloth texture rendered via CSS `repeating-linear-gradient` — no image assets needed
 - Six colour options: Midnight Plum `#6B4A64`, Sage Green `#A8B7A5`, Dusty Blush `#E8CBD2`, Slate Grey `#7A7A8C`, Warm Ivory `#E8E0D0`, Deep Teal `#3D6B6B`
 - Cover photo with white print border, photo corner overlays and a 1-degree tilt
@@ -499,7 +504,7 @@ Once installed, the app is in Android's Share menu for photos and videos. `publi
 
 ### Notifications
 
-Each person turns them on under More options → Notifications, for new photos and a reminder at 8 in the morning when there are memories from that day.
+The album offers them until each person turns them on or picks **Not now**; they are also under More options → Notifications. Turning them on sends one straight away (`010_confirm_push.sql`), to show that they get through. They are for new photos and a reminder at 8 in the morning when there are memories from that day.
 
 The database (`009_notifications.sql`) decides who to tell and leaves a job that can be collected once. `/api/push` collects and sends it. New photos are announced by the phone that added them; the reminder runs hourly with `pg_cron`, for whoever's clock says 8.
 
@@ -529,7 +534,7 @@ validateFile()          ← type check (JPEG/PNG/WebP/HEIC/MP4/MOV/WebM) + 50 MB
        │
        ▼
 compressImage()         ← Canvas API: resize to max 1920px, re-encode as JPEG 82%
-makeThumbnail()         ← Canvas API: resize to max 400px, re-encode as JPEG 75%
+makeThumbnail()         ← Canvas API: resize to max 400px, re-encode as JPEG 75% (small lists only; pages show the original)
        │
        ▼
 Insert memory row       ← Supabase browser client, gets back the memory UUID

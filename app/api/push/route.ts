@@ -46,6 +46,7 @@ export async function POST(req: NextRequest) {
       await sendNotification(s, payload, {
         vapidDetails: { subject: req.nextUrl.origin.replace(/^http:/, 'https:'), ...keys },
         TTL: 12 * 60 * 60,
+        urgency: 'high', // otherwise a sleeping Android phone holds it back
         timeout: 10_000,
       })
       return true

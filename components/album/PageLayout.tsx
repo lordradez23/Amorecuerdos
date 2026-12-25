@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import FullPhoto from './FullPhoto'
 import Uploader from '@/components/upload/Uploader'
 import Icon from '@/components/ui/Icon'
 import Modal from '@/components/ui/Modal'
@@ -101,7 +102,9 @@ function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl:
         {/* Print border */}
         <div className="w-full h-full shadow-print rounded-sm overflow-hidden bg-white p-1.5">
           <div className="relative w-full h-full rounded-sm overflow-hidden bg-blush/30">
-            {signedUrl && (
+            {memory.media_type !== 'video' && memory.media_url ? (
+              <FullPhoto path={memory.media_url} thumbUrl={signedUrl} alt={memory.caption ?? 'Memory photo'} className="w-full h-full object-cover" />
+            ) : signedUrl && (
               <img src={signedUrl} alt={memory.caption ?? 'Memory photo'} className="w-full h-full object-cover" />
             )}
             {memory.media_type === 'video' && (

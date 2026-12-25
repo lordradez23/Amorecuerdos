@@ -51,7 +51,8 @@ export async function makeThumbnail(file: File): Promise<Blob> {
 }
 
 /**
- * A still from near the start of a video, used as its thumbnail.
+ * A still from near the start of a video, used as its thumbnail. Bigger than a
+ * photo's, because pages show it too.
  * Null when the browser can't decode it (e.g. iPhone HEVC in some browsers).
  */
 export async function makeVideoThumbnail(file: File): Promise<Blob | null> {
@@ -68,7 +69,7 @@ export async function makeVideoThumbnail(file: File): Promise<Blob | null> {
       video.onerror = () => { clearTimeout(timeout); reject(new Error('Cannot decode')) }
       video.src = url
     })
-    const scale = Math.min(1, 400 / Math.max(video.videoWidth, video.videoHeight))
+    const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight))
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(video.videoWidth * scale)
     canvas.height = Math.round(video.videoHeight * scale)

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import PageLayout from './PageLayout'
 import Icon from '@/components/ui/Icon'
+import { preloadPhoto } from '@/lib/album/fullPhoto'
 import type { Memory, PageData, SlotRef } from '@/lib/album/types'
 
 interface Props {
@@ -49,6 +50,13 @@ export default function PageSpread({
       setTurning(false)
     }, 200)
   }, [canPrev, canNext, start, step, onNavigate])
+
+  // Have the photos on the pages either side ready before they're turned to
+  useEffect(() => {
+    [...pages.slice(Math.max(0, start - step), start), ...pages.slice(start + step, start + 2 * step)]
+      .flatMap(p => p.memories)
+      .forEach(m => { if (m.media_type !== 'video' && m.media_url && !m.deleted_at) preloadPhoto(m.media_url) })
+  }, [pages.map(p => p.id).join(), start, step])
 
   // Keyboard navigation
   useEffect(() => {
