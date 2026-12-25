@@ -29,13 +29,14 @@ export async function POST(req: NextRequest) {
   const file = formData.get('file') as File | null
   const albumId = formData.get('albumId') as string | null
   const memoryId = formData.get('memoryId') as string | null
-  const kind = formData.get('kind') as 'original' | 'thumb' | 'cover' | null
+  const kind = formData.get('kind') as 'original' | 'thumb' | 'cover' | 'letter' | null
 
-  // A cover belongs to the album itself, not to a memory
-  if (!file || !albumId || !kind || (kind !== 'cover' && !memoryId)) {
+  // Covers and letters don't belong to a memory
+  const alone = kind === 'cover' || kind === 'letter'
+  if (!file || !albumId || !kind || (!alone && !memoryId)) {
     return NextResponse.json({ error: 'Missing fields' }, { status: 400 })
   }
-  if (!['original', 'thumb', 'cover'].includes(kind) || (memoryId && !UUID.test(memoryId))) {
+  if (!['original', 'thumb', 'cover', 'letter'].includes(kind) || (memoryId && !UUID.test(memoryId))) {
     return NextResponse.json({ error: 'Invalid fields' }, { status: 400 })
   }
   // Videos go straight from the browser to storage
@@ -53,10 +54,12 @@ export async function POST(req: NextRequest) {
 
   if (!album) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  const bucket = kind === 'thumb' ? 'thumbs' : 'originals'
+  const bucket = kind === 'thumb' ? 'thumbs' : kind === 'letter' ? 'letters' : 'originals'
   const path = kind === 'cover'
     ? `${albumId}/cover/${crypto.randomUUID()}.jpg`
-    : `${albumId}/${memoryId}/${kind}.jpg`
+    : kind === 'letter'
+      ? `${user.id}/${crypto.randomUUID()}.jpg` // not under the album, or your partner could open it early
+      : `${albumId}/${memoryId}/${kind}.jpg`
 
   const uploadBuffer = await sharp(Buffer.from(await file.arrayBuffer()))
     .rotate()           // auto-rotate from EXIF orientation

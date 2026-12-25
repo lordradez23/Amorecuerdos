@@ -8,6 +8,7 @@ import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
 interface Props {
   pages: PageData[]
+  chapterTitle: (pageId: string) => string
   currentIndex: number
   albumId: string
   signedUrls: Record<string, string>
@@ -20,12 +21,13 @@ interface Props {
 }
 
 export default function PageSpread({
-  pages, currentIndex, albumId, signedUrls, notesByMemory, onNavigate,
+  pages, chapterTitle, currentIndex, albumId, signedUrls, notesByMemory, onNavigate,
   onOpenMemory, onMemoryAdded, onReserveSlots, onOpenChapters,
 }: Props) {
   const [turning, setTurning] = useState(false)
   // Pages on screen at once: two on a computer, one on phones and tablets
   const [step, setStep] = useState(2)
+  const [measured, setMeasured] = useState(false) // hidden until then, so a phone never flashes two pages
   const touchStartX = useRef<number | null>(null)
 
   // An open book always starts on an odd page: 1–2, 3–4, …
@@ -38,6 +40,7 @@ export default function PageSpread({
     const desktop = window.matchMedia('(min-width: 1024px)')
     const update = () => setStep(desktop.matches ? 2 : 1)
     update()
+    setMeasured(true)
     desktop.addEventListener('change', update)
     return () => desktop.removeEventListener('change', update)
   }, [])
@@ -107,7 +110,7 @@ export default function PageSpread({
     : { width: 'min(100cqw, max(75cqh, 16rem))', aspectRatio: '3 / 4' }
 
   return (
-    <div className="flex-1 min-w-0 flex flex-col" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+    <div className={`flex-1 min-w-0 flex flex-col ${measured ? '' : 'invisible'}`} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
       <div className="flex-1 min-h-0 flex overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8" style={{ containerType: 'size' }}>
         <div
           className={`m-auto flex-shrink-0 flex bg-white rounded-lg border border-fold/60 shadow-md transition-opacity duration-200 ${turning ? 'opacity-0' : 'opacity-100'}`}
@@ -140,11 +143,14 @@ export default function PageSpread({
       </div>
 
       {/* Page controls */}
-      <div className="flex items-center justify-center gap-4 pb-3 sm:pb-5 flex-shrink-0">
+      <div className="flex items-center justify-center gap-3 px-4 pb-3 sm:pb-5 flex-shrink-0">
         <PagerButton label="Previous pages" d="M15 19l-7-7 7-7" onClick={() => navigate('prev')} disabled={!canPrev} />
-        <span className="font-nunito text-sm text-ink/70 min-w-[6.5rem] text-center">
-          {visiblePages.length === 2 ? `Pages ${start + 1}–${start + 2}` : `Page ${start + 1}`} of {pages.length}
-        </span>
+        <div className="w-52 min-w-0 text-center">
+          <p className="font-newsreader text-base leading-tight text-ink truncate">{[...new Set(visiblePages.map(p => chapterTitle(p.id)))].join(' · ')}</p>
+          <p className="font-nunito text-xs text-ink/70">
+            {visiblePages.length === 2 ? `Pages ${start + 1}–${start + 2}` : `Page ${start + 1}`} of {pages.length}
+          </p>
+        </div>
         <PagerButton label="Next pages" d="M9 5l7 7-7 7" onClick={() => navigate('next')} disabled={!canNext} />
       </div>
     </div>

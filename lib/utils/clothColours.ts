@@ -11,6 +11,9 @@ export const CLOTH_COLOURS = [
 
 export type ClothColour = typeof CLOTH_COLOURS[number]['value']
 
-export function accentFor(colour: string) {
-  return (CLOTH_COLOURS.find(c => c.value === colour) ?? CLOTH_COLOURS[0]).accent
+/** Remembers the cover's colour for the app manifest, which can't ask who is signed in */
+export const CLOTH_COOKIE = 'cloth'
+
+export function clothOf(colour: string | undefined) {
+  return CLOTH_COLOURS.find(c => c.value === colour) ?? CLOTH_COLOURS[0]
 }

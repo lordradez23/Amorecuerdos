@@ -54,7 +54,7 @@ export default function Modal({ open, onClose, title, children, size = 'md' }: P
             <Icon d="M6 18L18 6M6 6l12 12" />
           </button>
         </div>
-        <div className="p-5 sm:p-6 overflow-y-auto">{children}</div>
+        <div className="p-5 sm:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:pb-6 overflow-y-auto">{children}</div>
       </div>
     </div>,
     document.body

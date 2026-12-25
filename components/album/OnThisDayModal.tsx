@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo } from 'react'
+import Icon, { PLACE_ICON } from '@/components/ui/Icon'
 import Modal from '@/components/ui/Modal'
 
 interface Memory {
@@ -86,7 +87,7 @@ export default function OnThisDayModal({ open, onClose, memories, signedUrls, on
                   </p>
                   {m.caption && <p className="font-caveat text-lg text-ink leading-tight">{m.caption}</p>}
                   {m.story && <p className="font-newsreader text-sm text-ink/60 mt-1 line-clamp-2">{m.story}</p>}
-                  {m.place && <p className="font-nunito text-xs text-ink/40 mt-1">📍 {m.place}</p>}
+                  {m.place && <p className="flex items-center gap-1 font-nunito text-xs text-ink/70 mt-1"><Icon d={PLACE_ICON} className="w-3.5 h-3.5" />{m.place}</p>}
                 </div>
               </button>
             )

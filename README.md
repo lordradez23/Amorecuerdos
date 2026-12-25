@@ -137,6 +137,8 @@ Amorecuerdos/
 │   │   ├── PhotoViewer.tsx         ← Full-screen photos and videos, swiped through
 │   │   ├── MemoryModal.tsx         ← Details of a memory: caption, story, date, place
 │   │   ├── NotesModal.tsx          ← The conversation under a photo
+│   │   ├── LettersModal.tsx        ← Letters that stay sealed until a date
+│   │   ├── TogetherCounter.tsx     ← How long you've been together, on the cover
 │   │   ├── SearchModal.tsx         ← Live search across captions, stories, places, dates
 │   │   ├── TimelineModal.tsx       ← Memories grouped by day
 │   │   ├── OnThisDayModal.tsx      ← Memories from same calendar date in past years
@@ -172,7 +174,8 @@ Amorecuerdos/
 │       ├── 008_bin_fixes.sql       ← Restoring photos, deleting their files
 │       ├── 009_notifications.sql   ← Phone notifications and the morning reminder
 │       ├── 010_confirm_push.sql    ← The notification you get when turning them on
-│       └── 011_note_replies.sql    ← Any number of notes each, and telling the other person
+│       ├── 011_note_replies.sql    ← Any number of notes each, and telling the other person
+│       └── 012_together_and_letters.sql ← The day you got together, and sealed letters
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -207,6 +210,7 @@ albums
   title         text
   cover_photo   text  (storage path in originals bucket)
   cloth_colour  text  (hex value)
+  together_since date
   member_a      uuid  → profiles.id
   member_b      uuid  → profiles.id  (null until a partner accepts)
   created_at    timestamptz
@@ -267,11 +271,12 @@ create function public.is_album_member(album_id uuid) returns boolean
 |---|---|---|
 | `profiles` | Yourself, your partner, and people you have a request with | Owner only |
 | `partner_requests` | `from_user` or `to_user` | `from_user` (insert), either party (status only) |
-| `albums` | Members only | Members (title, cover and colour only); created at sign-up |
+| `albums` | Members only | Members (title, cover, colour and `together_since` only); created at sign-up |
 | `chapters` | Album members | Album members |
 | `pages` | Album members | Album members |
 | `memories` | Album members | Album members |
 | `memory_notes` | Album members | Author only |
+| `letters` | Author; the other person once `opens_at` has passed | Author only, until it opens |
 
 Signed-out visitors can't read any table. `find_partner(name)` returns a profile only for an exact username. `accept_request(request_id)` moves the accepter's chapters into the sender's album and shares it, in one transaction. Moved photos keep their original storage folder, so the storage policies also check access through the memory.
 
@@ -317,6 +322,7 @@ supabase/migrations/008_bin_fixes.sql      ← Run eighth
 supabase/migrations/009_notifications.sql  ← Run ninth
 supabase/migrations/010_confirm_push.sql   ← Run tenth
 supabase/migrations/011_note_replies.sql   ← Run eleventh
+supabase/migrations/012_together_and_letters.sql ← Run twelfth
 ```
 
 The second file also creates the three private storage buckets.
@@ -446,8 +452,8 @@ You can have one sent request at a time, and cancel it whenever you like.
 ### Album spread
 - 1024px and up: two-page spread beside the chapter list, with inset shadows at the fold
 - Below 1024px: one page at a time; the chapter list slides over the page
-- Below 640px: Chapters, Search, Timeline and On This Day move to a tab bar at the bottom
-- Bin, backup and sign out are in the "More options" menu at every size
+- Below 1024px: Chapters, Search, Timeline, On This Day and Letters move to a tab bar at the bottom
+- The "More options" menu is grouped at every size: your album (cover, backup, bin), this device (notifications, install), and your account (sign out)
 - The page keeps its shape and scales to the space available. Pages are portrait, so two photos stack
 - Page-turn: opacity fade transition (0.35s) — respects `prefers-reduced-motion` via CSS media query in `globals.css`
 - Navigation: arrow keys (keyboard event listener on `window`), Previous/Next buttons, touch swipe (50px threshold)
@@ -455,7 +461,7 @@ You can have one sent request at a time, and cancel it whenever you like.
 ### Chapters and pages
 - Chapters have a title and a position. Rename or soft-delete via the buttons beside the title (shown on hover on large screens). Deleting asks first
 - Pages have a layout (1–4 slots) and a position within their chapter. Add via **Add page** in the sidebar
-- The sidebar shows all chapters and pages. The current page is highlighted. Clicking any page navigates to it
+- The sidebar shows all chapters and pages. The current page is highlighted. Clicking any page navigates to it. Pages are numbered through the whole album, and show how many of their slots are filled
 
 ### Memories
 - Each memory occupies one slot on a page (slot 1–4)
@@ -474,6 +480,15 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Memories grouped client-side by day (25 December 2026), newest first
 - Those without a `memory_date` go under the day they were added, marked **Date added**
 - Clicking any thumbnail navigates to that page
+
+### Together since
+- **Edit cover** has the day you got together. The cover counts the years, months and days since, and the days until the next year
+
+### Letters
+- A letter has text, an optional photo and an opening date (midnight where the author is). It can be deleted while sealed, but not changed
+- Until then the reader can only learn that it exists and when it opens (`sealed_letters()`). Its text and photo are kept back by row level security, not by the page
+- Photos are in the private `letters` bucket under the author's id, because everything under the album's id is readable by both
+- The reader is notified when it is sealed, and at 8 in the morning on the day it opens (`send_opened_letters`, hourly)
 
 ### On This Day
 - Filters memories where `month-day` matches today's date and `year < current year`
@@ -498,7 +513,7 @@ You can have one sent request at a time, and cancel it whenever you like.
 
 ### Android app
 
-The site installs as an app: open it in Chrome and tap **Install app** (sign-in page or More options menu). `app/manifest.ts` describes it, and `public/sw.js` shows an offline page when there is no connection. Nothing private is stored on the phone by the service worker.
+The site installs as an app: open it in Chrome and tap **Install app** (sign-in page or More options menu). `app/manifest.webmanifest/route.ts` describes it, in the cover's colour (kept in the `cloth` cookie) because Android takes the colour of its bottom bar from there, and `public/sw.js` shows an offline page when there is no connection. Nothing private is stored on the phone by the service worker.
 
 ### Sharing from the gallery
 
@@ -506,7 +521,7 @@ Once installed, the app is in Android's Share menu for photos and videos. `publi
 
 ### Notifications
 
-The album offers them until each person turns them on or picks **Not now**; they are also under More options → Notifications. Turning them on sends one straight away (`010_confirm_push.sql`), to show that they get through. They are for new photos, notes, and a reminder at 8 in the morning when there are memories from that day.
+The album offers them until each person turns them on or closes the bar; they are also under More options → Notifications. Turning them on sends one straight away (`010_confirm_push.sql`), to show that they get through. They are for new photos, notes, and a reminder at 8 in the morning when there are memories from that day.
 
 The database (`009_notifications.sql`) decides who to tell and leaves a job that can be collected once. `/api/push` collects and sends it. New photos are announced by the phone that added them; the reminder runs hourly with `pg_cron`, for whoever's clock says 8.
 
