@@ -61,6 +61,8 @@ export default function AlbumShell({
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [panel, setPanel] = useState<Panel>(null)
   const [viewing, setViewing] = useState<string | null>(null) // the photo opened full screen
+  const [openNotes, setOpenNotes] = useState(false) // along with its notes
+  const partnerName = (memberA?.id === currentUserId ? memberB : memberA)?.display_name ?? 'Your other half'
   const [sharedFiles, setSharedFiles] = useState<File[]>([])
 
   const allPages = chapters.flatMap(c => c.pages)
@@ -73,7 +75,7 @@ export default function AlbumShell({
   const sharedPage = useRef<string | null>(null) // where the first shared photo went
 
   const notesByMemory: Record<string, Note[]> = {}
-  notes.forEach(n => {
+  ;[...notes].sort((a, b) => a.created_at.localeCompare(b.created_at)).forEach(n => {
     if (!notesByMemory[n.memory_id]) notesByMemory[n.memory_id] = []
     notesByMemory[n.memory_id].push(n)
   })
@@ -86,12 +88,14 @@ export default function AlbumShell({
     refreshPush().catch(() => {})
   }, [])
 
-  // Tapping the On This Day reminder opens it, whether or not the app was open
+  // Tapping a reminder or a note's notification opens it, whether or not the app was open
   useEffect(() => {
     function show(url: string) {
-      if (!url.endsWith('#on-this-day')) return
+      const photo = url.split('#photo-')[1]
+      if (!photo && !url.endsWith('#on-this-day')) return
       setShowCover(false)
-      setPanel('onthisday')
+      setPanel(photo ? null : 'onthisday')
+      if (photo) openPhoto(photo, true)
     }
     function onMessage(e: MessageEvent) {
       if (typeof e.data?.open === 'string') show(e.data.open)
@@ -262,6 +266,11 @@ export default function AlbumShell({
     setNotes(prev => [...prev.filter(n => n.id !== note.id), note])
   }
 
+  function openPhoto(memoryId: string, withNotes = false) {
+    setOpenNotes(withNotes)
+    setViewing(memoryId)
+  }
+
   async function handleDownload() {
     const a = document.createElement('a')
     a.href = `/api/backup?albumId=${album.id}`
@@ -357,7 +366,7 @@ export default function AlbumShell({
 
       {album.member_b && (
         <NotificationsPrompt
-          partnerName={(memberA?.id === currentUserId ? memberB : memberA)?.display_name ?? 'your other half'}
+          partnerName={partnerName}
           settingsOpen={panel === 'notifications'}
           onOpenSettings={() => setPanel('notifications')}
         />
@@ -395,8 +404,9 @@ export default function AlbumShell({
           currentIndex={currentPageIndex}
           albumId={album.id}
           signedUrls={signedUrls}
+          notesByMemory={notesByMemory}
           onNavigate={setCurrentPageIndex}
-          onOpenMemory={setViewing}
+          onOpenMemory={openPhoto}
           onMemoryAdded={handleMemoryAdded}
           onReserveSlots={reserveSlots}
           onOpenChapters={() => setSidebarOpen(true)}
@@ -411,17 +421,19 @@ export default function AlbumShell({
 
       {viewing && (
         <PhotoViewer
+          key={viewing}
           memories={allMemories}
           startId={viewing}
+          startWithNotes={openNotes}
           signedUrls={signedUrls}
           notesByMemory={notesByMemory}
-          memberA={memberA}
-          memberB={memberB}
+          partnerName={partnerName}
           currentUserId={currentUserId}
           onClose={pageId => { setViewing(null); if (pageId) handleNavigateToPage(pageId) }}
           onUpdated={(m, patch) => handleMemoryUpdated(m.page_id, m.id, patch)}
           onDeleted={m => handleMemoryDeleted(m.page_id, m.id)}
           onNoteSaved={handleNoteSaved}
+          onNoteDeleted={id => setNotes(prev => prev.filter(n => n.id !== id))}
         />
       )}
 

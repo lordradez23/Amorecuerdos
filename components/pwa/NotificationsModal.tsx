@@ -34,6 +34,7 @@ export default function NotificationsModal({ open, onClose }: { open: boolean; o
         <p>Hear about it on this phone or computer when:</p>
         <ul className="list-disc pl-5 flex flex-col gap-1">
           <li>your other half adds photos or videos</li>
+          <li>your other half leaves a note on a photo</li>
           <li>you have memories from this day in past years, at 8 in the morning</li>
         </ul>
 

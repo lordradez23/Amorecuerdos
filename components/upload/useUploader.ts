@@ -249,6 +249,7 @@ export function toMemory(item: UploadItem): Memory {
     media_type: item.file.type.startsWith('video/') ? 'video' : 'photo',
     tilt: parseFloat((Math.random() * 6 - 3).toFixed(2)),
     deleted_at: null,
+    created_at: new Date().toISOString(),
   }
 }
 

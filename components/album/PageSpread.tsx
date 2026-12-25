@@ -4,13 +4,14 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import PageLayout from './PageLayout'
 import Icon from '@/components/ui/Icon'
 import { preloadPhoto } from '@/lib/album/fullPhoto'
-import type { Memory, PageData, SlotRef } from '@/lib/album/types'
+import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
 interface Props {
   pages: PageData[]
   currentIndex: number
   albumId: string
   signedUrls: Record<string, string>
+  notesByMemory: Record<string, Note[]>
   onNavigate: (index: number) => void
   onOpenMemory: (memoryId: string) => void
   onMemoryAdded: (pageId: string, memory: Memory) => void
@@ -19,7 +20,7 @@ interface Props {
 }
 
 export default function PageSpread({
-  pages, currentIndex, albumId, signedUrls, onNavigate,
+  pages, currentIndex, albumId, signedUrls, notesByMemory, onNavigate,
   onOpenMemory, onMemoryAdded, onReserveSlots, onOpenChapters,
 }: Props) {
   const [turning, setTurning] = useState(false)
@@ -122,6 +123,7 @@ export default function PageSpread({
                 page={page}
                 albumId={albumId}
                 signedUrls={signedUrls}
+                notesByMemory={notesByMemory}
                 onOpenMemory={onOpenMemory}
                 onMemoryAdded={m => onMemoryAdded(m.page_id, m)}
                 onReserveSlots={(slot, count) => onReserveSlots(page.id, slot, count)}
