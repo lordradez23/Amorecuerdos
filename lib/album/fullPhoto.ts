@@ -4,10 +4,10 @@ const FRESH_MS = 45 * 60 * 1000
 const links = new Map<string, { madeAt: number; url: Promise<string> }>()
 
 /** A link to a full-size photo or video */
-export function fullUrl(path: string): Promise<string> {
+export function fullUrl(path: string, bucket = 'originals'): Promise<string> {
   const known = links.get(path)
   if (known && Date.now() - known.madeAt < FRESH_MS) return known.url
-  const url = fetch(`/api/signed-url?bucket=originals&path=${encodeURIComponent(path)}`)
+  const url = fetch(`/api/signed-url?bucket=${bucket}&path=${encodeURIComponent(path)}`)
     .then(res => (res.ok ? res.json() : Promise.reject(new Error('No link'))))
     .then(body => body.url as string)
   url.catch(() => links.delete(path)) // so the next visit tries again

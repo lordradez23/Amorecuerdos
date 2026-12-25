@@ -11,6 +11,7 @@ import PageSpread from '@/components/album/PageSpread'
 import SearchModal from '@/components/album/SearchModal'
 import TimelineModal from '@/components/album/TimelineModal'
 import OnThisDayModal from '@/components/album/OnThisDayModal'
+import LettersModal from '@/components/album/LettersModal'
 import BinModal from '@/components/album/BinModal'
 import ShareModal from '@/components/album/ShareModal'
 import NotificationsModal from '@/components/pwa/NotificationsModal'
@@ -20,7 +21,7 @@ import { takeSharedFiles } from '@/components/pwa/sharedFiles'
 import { toMemory } from '@/components/upload/useUploader'
 import PartnerModal, { type PartnerRequest } from '@/components/album/PartnerModal'
 import MoreMenu from '@/components/album/MoreMenu'
-import Icon from '@/components/ui/Icon'
+import Icon, { LETTER_ICON } from '@/components/ui/Icon'
 import { SLOT_COUNTS, layoutsFor } from '@/lib/album/layouts'
 import { useLiveUpdates } from '@/lib/album/useLiveUpdates'
 import type { Chapter, Memory, Note, PageData, SlotRef } from '@/lib/album/types'
@@ -29,6 +30,7 @@ interface Profile { id: string; display_name: string; avatar_url: string | null 
 interface Album {
   id: string; title: string; cloth_colour: string
   cover_photo: string | null; member_a: string; member_b: string | null
+  together_since: string | null
 }
 
 interface Props {
@@ -36,6 +38,8 @@ interface Props {
   memberA: Profile | null
   memberB: Profile | null
   currentUserId: string
+  /** The page to open on, or undefined for the cover */
+  openPage?: string
   initialChapters: Chapter[]
   initialNotes: Note[]
   coverUrl: string | null
@@ -44,25 +48,28 @@ interface Props {
   outgoingRequest: PartnerRequest | null
 }
 
-type Panel = 'partner' | 'search' | 'timeline' | 'onthisday' | 'bin' | 'notifications' | null
+type Panel = 'partner' | 'search' | 'timeline' | 'onthisday' | 'letters' | 'bin' | 'notifications' | null
 
 export default function AlbumShell({
-  album, memberA, memberB, currentUserId,
+  album, memberA, memberB, currentUserId, openPage,
   initialChapters, initialNotes, coverUrl, initialSignedUrls,
   incomingRequests, outgoingRequest,
 }: Props) {
   const supabase = createClient()
   const router = useRouter()
-  const [showCover, setShowCover] = useState(true)
+  const [showCover, setShowCover] = useState(openPage === undefined)
   const [chapters, setChapters] = useState<Chapter[]>(initialChapters)
   const [notes, setNotes] = useState<Note[]>(initialNotes)
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>(initialSignedUrls)
-  const [currentPageIndex, setCurrentPageIndex] = useState(0)
-  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [currentPageIndex, setCurrentPageIndex] = useState(() =>
+    Math.max(0, initialChapters.flatMap(c => c.pages).findIndex(p => p.id === openPage))
+  )
+  const [sidebarOpen, setSidebarOpen] = useState(false)
   const [panel, setPanel] = useState<Panel>(null)
   const [viewing, setViewing] = useState<string | null>(null) // the photo opened full screen
   const [openNotes, setOpenNotes] = useState(false) // along with its notes
-  const partnerName = (memberA?.id === currentUserId ? memberB : memberA)?.display_name ?? 'Your other half'
+  const [me, partner] = memberA?.id === currentUserId ? [memberA, memberB] : [memberB, memberA]
+  const partnerName = partner?.display_name ?? 'Your other half'
   const [sharedFiles, setSharedFiles] = useState<File[]>([])
 
   const allPages = chapters.flatMap(c => c.pages)
@@ -92,16 +99,17 @@ export default function AlbumShell({
   useEffect(() => {
     function show(url: string) {
       const photo = url.split('#photo-')[1]
-      if (!photo && !url.endsWith('#on-this-day')) return
+      const letters = url.endsWith('#letters')
+      if (!photo && !letters && !url.endsWith('#on-this-day')) return
       setShowCover(false)
-      setPanel(photo ? null : 'onthisday')
+      setPanel(photo ? null : letters ? 'letters' : 'onthisday')
       if (photo) openPhoto(photo, true)
     }
     function onMessage(e: MessageEvent) {
       if (typeof e.data?.open === 'string') show(e.data.open)
     }
     show(window.location.hash)
-    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname)
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     navigator.serviceWorker?.addEventListener('message', onMessage)
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage)
   }, [])
@@ -131,10 +139,18 @@ export default function AlbumShell({
     setSignedUrls(prev => old ? { ...prev, ...initialSignedUrls } : { ...initialSignedUrls, ...prev })
   }, [initialSignedUrls])
 
-  // Start closed where the chapter list would cover the page
+  // Start open, except where the chapter list would cover the page
   useEffect(() => {
-    if (isNarrow()) setSidebarOpen(false)
+    if (!isNarrow()) setSidebarOpen(true)
   }, [])
+
+  // Keep the open page in the address, so refreshing comes back to it. A fresh
+  // launch of the app has no page in its address and starts on the cover.
+  const address = showCover ? '' : `?page=${currentPage?.id ?? ''}`
+  useEffect(() => {
+    if (window.location.search === address) return
+    window.history.replaceState(window.history.state, '', window.location.pathname + address)
+  }, [address])
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -284,6 +300,7 @@ export default function AlbumShell({
     { label: 'Search', icon: ICONS.search, onClick: () => setPanel('search'), active: panel === 'search' },
     { label: 'Timeline', icon: ICONS.timeline, onClick: () => setPanel('timeline'), active: panel === 'timeline' },
     { label: 'On this day', icon: ICONS.onThisDay, onClick: () => setPanel('onthisday'), active: panel === 'onthisday' },
+    { label: 'Letters', icon: LETTER_ICON, onClick: () => setPanel('letters'), active: panel === 'letters' },
   ]
 
   const partnerLabel = incomingRequests.length > 0
@@ -332,21 +349,24 @@ export default function AlbumShell({
   }
 
   return (
-    <div className="h-dvh flex flex-col bg-page overflow-hidden">
+    <div className="h-dvh flex flex-col bg-page overflow-hidden lg:pb-[env(safe-area-inset-bottom)]">
       <ClothTheme colour={album.cloth_colour} />
       {/* Top bar */}
-      <header className="h-14 px-3 sm:px-5 flex items-center justify-between gap-3 border-b border-fold/60 bg-white flex-shrink-0">
+      <header className="h-16 px-3 sm:px-5 flex items-center justify-between gap-3 border-b border-fold/60 bg-white flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="hidden sm:block">
+          <div className="hidden lg:block">
             <ToolButton label="Chapters" icon={ICONS.chapters} onClick={toggleSidebar} active={sidebarOpen} />
           </div>
-          <button onClick={() => setShowCover(true)} title="Back to the cover" className="px-1 font-newsreader text-xl text-ink hover:text-plum transition-colors truncate">
-            {album.title}
+          <button onClick={() => setShowCover(true)} title="Back to the cover" className="min-w-0 h-11 px-1 flex flex-col justify-center text-left text-ink hover:text-plum transition-colors">
+            <span className="font-newsreader text-xl leading-tight truncate">{album.title}</span>
+            {memberA && memberB && (
+              <span className="font-nunito text-xs text-ink/70 truncate">{memberA.display_name} & {memberB.display_name}</span>
+            )}
           </button>
         </div>
 
         <div className="flex items-center gap-1 flex-shrink-0">
-          <nav className="hidden sm:flex items-center gap-1" aria-label="Album tools">
+          <nav className="hidden lg:flex items-center gap-1" aria-label="Album tools">
             {tools.map(tool => <ToolButton key={tool.label} {...tool} />)}
           </nav>
           {!album.member_b && (
@@ -354,19 +374,24 @@ export default function AlbumShell({
               onClick={() => setPanel('partner')}
               aria-label={partnerLabel}
               title={partnerLabel}
-              className="flex items-center gap-2 h-10 px-3 mx-1 rounded-lg bg-plum/10 hover:bg-plum/20 text-plum font-nunito text-sm font-semibold transition-colors"
+              className="flex items-center gap-2 h-11 px-3 mx-1 rounded-lg bg-plum/10 hover:bg-plum/20 text-plum font-nunito text-sm font-semibold transition-colors"
             >
               <Icon d={ICONS.heart} filled={incomingRequests.length > 0} />
               <span className="hidden lg:inline">{partnerLabel}</span>
             </button>
           )}
-          <MoreMenu onNotifications={() => setPanel('notifications')} onBin={() => setPanel('bin')} onDownload={handleDownload} />
+          <MoreMenu
+            userName={me?.display_name ?? 'you'}
+            onCover={() => setShowCover(true)}
+            onNotifications={() => setPanel('notifications')}
+            onBin={() => setPanel('bin')}
+            onDownload={handleDownload}
+          />
         </div>
       </header>
 
       {album.member_b && (
         <NotificationsPrompt
-          partnerName={partnerName}
           settingsOpen={panel === 'notifications'}
           onOpenSettings={() => setPanel('notifications')}
         />
@@ -378,10 +403,10 @@ export default function AlbumShell({
           <>
             {/* Below lg the chapter list slides over the page */}
             <div className="lg:hidden fixed inset-0 z-30 bg-ink/40" onClick={() => setSidebarOpen(false)} aria-hidden="true" />
-            <aside className="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] shadow-xl lg:static lg:z-auto lg:w-64 lg:shadow-none flex-shrink-0 flex flex-col border-r border-fold/60 bg-white">
-              <div className="lg:hidden h-14 px-4 flex items-center justify-between border-b border-fold/60 flex-shrink-0">
+            <aside className="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] shadow-xl lg:static lg:z-auto lg:w-64 lg:shadow-none flex-shrink-0 flex flex-col border-r border-fold/60 bg-white pb-[env(safe-area-inset-bottom)] lg:pb-0">
+              <div className="lg:hidden h-16 px-4 flex items-center justify-between border-b border-fold/60 flex-shrink-0">
                 <h2 className="font-newsreader text-xl text-ink">Chapters</h2>
-                <button onClick={() => setSidebarOpen(false)} aria-label="Close chapters" className="w-10 h-10 -mr-2 flex items-center justify-center rounded-lg text-ink/60 hover:bg-fold/40">
+                <button onClick={() => setSidebarOpen(false)} aria-label="Close chapters" className="w-11 h-11 -mr-2 flex items-center justify-center rounded-lg text-ink/60 hover:bg-fold/40">
                   <Icon d="M6 18L18 6M6 6l12 12" />
                 </button>
               </div>
@@ -401,6 +426,7 @@ export default function AlbumShell({
 
         <PageSpread
           pages={allPages}
+          chapterTitle={pageId => chapters.find(c => c.pages.some(p => p.id === pageId))?.title ?? ''}
           currentIndex={currentPageIndex}
           albumId={album.id}
           signedUrls={signedUrls}
@@ -413,8 +439,8 @@ export default function AlbumShell({
         />
       </div>
 
-      {/* Phone tab bar */}
-      <nav className="sm:hidden h-16 grid grid-cols-4 border-t border-fold/60 bg-white flex-shrink-0" aria-label="Album tools">
+      {/* Phone and tablet tab bar */}
+      <nav className="lg:hidden h-[calc(4rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] grid grid-cols-5 border-t border-fold/60 bg-white flex-shrink-0" aria-label="Album tools">
         <TabButton label="Chapters" icon={ICONS.chapters} onClick={toggleSidebar} active={sidebarOpen} />
         {tools.map(tool => <TabButton key={tool.label} {...tool} />)}
       </nav>
@@ -462,6 +488,13 @@ export default function AlbumShell({
         signedUrls={signedUrls}
         onNavigateToPage={handleNavigateToPage}
       />
+      <LettersModal
+        open={panel === 'letters'}
+        onClose={() => setPanel(null)}
+        albumId={album.id}
+        currentUserId={currentUserId}
+        partnerName={partner?.display_name ?? null}
+      />
       <BinModal
         albumId={album.id}
         open={panel === 'bin'}
@@ -502,12 +535,12 @@ function ToolButton({ label, icon, onClick, active }: Tool) {
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={`flex items-center gap-2 h-10 px-3 rounded-lg font-nunito text-sm transition-colors ${
+      className={`flex items-center gap-2 h-11 px-3 rounded-lg font-nunito text-sm transition-colors ${
         active ? 'bg-plum/10 text-plum' : 'text-ink/70 hover:bg-fold/40 hover:text-ink'
       }`}
     >
       <Icon d={icon} />
-      <span className="hidden lg:inline">{label}</span>
+      {label}
     </button>
   )
 }

@@ -8,6 +8,7 @@ import { ACCEPTED_IMAGE_TYPES, validateFile, validationErrorMessage } from '@/li
 import { compressImage } from '@/lib/utils/imageCompression'
 import ClothTheme from './ClothTheme'
 import InstallButton from '@/components/pwa/InstallButton'
+import TogetherCounter from './TogetherCounter'
 import Field from '@/components/ui/Field'
 
 const LIGHT_CLOTHS = ['#A8B7A5', '#E8CBD2', '#E8E0D0']
@@ -16,6 +17,7 @@ interface Profile { id: string; display_name: string; avatar_url: string | null 
 interface Album {
   id: string; title: string; cloth_colour: string
   cover_photo: string | null; member_a: string; member_b: string | null
+  together_since: string | null
 }
 
 interface Props {
@@ -34,6 +36,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(album.title)
   const [colour, setColour] = useState(album.cloth_colour)
+  const [since, setSince] = useState(album.together_since ?? '')
   const [localCoverUrl, setLocalCoverUrl] = useState(coverUrl)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -44,7 +47,8 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
     if (editing) return
     setTitle(album.title)
     setColour(album.cloth_colour)
-  }, [album.title, album.cloth_colour])
+    setSince(album.together_since ?? '')
+  }, [album.title, album.cloth_colour, album.together_since])
   // The link changes on every refresh, the photo only when its path does
   useEffect(() => { setLocalCoverUrl(coverUrl) }, [album.cover_photo])
 
@@ -73,9 +77,10 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
   }
 
   async function save() {
+    if (since && new Date(`${since}T00:00`) > new Date()) { setError('The day you got together can’t be in the future.'); return }
     setSaving(true)
     setError('')
-    const { error } = await supabase.from('albums').update({ title, cloth_colour: colour }).eq('id', album.id)
+    const { error } = await supabase.from('albums').update({ title, cloth_colour: colour, together_since: since || null }).eq('id', album.id)
     setSaving(false)
     if (error) { setError(error.message); return }
     setEditing(false)
@@ -85,6 +90,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
   function cancel() {
     setTitle(album.title)
     setColour(album.cloth_colour)
+    setSince(album.together_since ?? '')
     setError('')
     setEditing(false)
   }
@@ -169,6 +175,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
         {editing ? (
           <div className="w-full flex flex-col gap-5 bg-white text-ink rounded-2xl p-5 shadow-lg">
             <Field id="album-title" label="Album title" value={title} onChange={setTitle} />
+            <Field id="together-since" label="Together since" type="date" value={since} onChange={setSince} />
             <div className="flex flex-col gap-2">
               <span className="font-nunito text-sm text-ink/70">Cover colour</span>
               <div className="flex justify-between">
@@ -200,6 +207,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
             <div className="text-center flex flex-col gap-1">
               <h1 className="font-newsreader text-4xl break-words">{title}</h1>
               {nameA && nameB && <p className="font-caveat text-2xl">{nameA} & {nameB}</p>}
+              {album.together_since && <TogetherCounter since={album.together_since} />}
             </div>
 
             <div className="w-full max-w-xs flex flex-col gap-3">
@@ -207,8 +215,10 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
                 Open album
               </button>
               {partnerLabel && <button onClick={onPartner} className={outlineButton}>{partnerLabel}</button>}
-              <InstallButton className={outlineButton} />
-              <button onClick={() => setEditing(true)} className={outlineButton}>Edit cover</button>
+              <div className="flex gap-3">
+                <InstallButton className={`flex-1 ${outlineButton}`} />
+                <button onClick={() => setEditing(true)} className={`flex-1 ${outlineButton}`}>Edit cover</button>
+              </div>
             </div>
           </>
         )}

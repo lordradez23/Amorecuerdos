@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   // Membership check
   const { data: album } = await supabase
     .from('albums')
-    .select('id, title, cover_photo, member_a, member_b')
+    .select('id, title, cover_photo, member_a, member_b, together_since')
     .eq('id', albumId)
     .single()
   if (!album || (album.member_a !== user.id && album.member_b !== user.id)) {
@@ -42,7 +42,14 @@ export async function GET(req: NextRequest) {
   // Better no backup than one that only looks complete
   if (error) return NextResponse.json({ error: 'Could not read the album' }, { status: 500 })
 
-  const files = chapters
+  // Not the ones still sealed for you: the database keeps those back
+  const { data: letters, error: lettersError } = await supabase
+    .from('letters')
+    .select('id, body, photo, opens_at, created_at, author:profiles(display_name)')
+    .order('opens_at')
+  if (lettersError) return NextResponse.json({ error: 'Could not read the letters' }, { status: 500 })
+
+  const files: { path: string; name: string; bucket?: string }[] = chapters
     .flatMap(c => c.pages)
     .flatMap(p => p.memories)
     .filter(m => m.media_url)
@@ -52,13 +59,16 @@ export async function GET(req: NextRequest) {
       return { path: m.media_url!, name: `originals/${safeName}_${m.id.slice(0, 8)}.${ext}` }
     })
   if (album.cover_photo) files.push({ path: album.cover_photo, name: 'cover.jpg' })
+  letters.forEach(l => { if (l.photo) files.push({ path: l.photo, name: `letters/${l.id}.jpg`, bucket: 'letters' }) })
 
   // Build JSON manifest
   const manifest = {
     exported_at: new Date().toISOString(),
     album_id: albumId,
     album_title: album.title,
+    together_since: album.together_since,
     chapters,
+    letters,
   }
 
   // Dynamic import of JSZip (avoid bundling issues)
@@ -72,7 +82,7 @@ export async function GET(req: NextRequest) {
   const queue = [...files]
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let file = queue.shift(); file; file = queue.shift()) {
-      const data = await download(supabase, file.path)
+      const data = await download(supabase, file.path, file.bucket)
       if (data) zip.file(file.name, data)
       else missing.push(file.name)
     }
@@ -107,9 +117,9 @@ export async function GET(req: NextRequest) {
 }
 
 /** Tries three times, because a missing photo is worse than a slow backup */
-async function download(supabase: SupabaseClient<Database>, path: string) {
+async function download(supabase: SupabaseClient<Database>, path: string, bucket = 'originals') {
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const { data } = await supabase.storage.from('originals').download(path).catch(() => ({ data: null }))
+    const { data } = await supabase.storage.from(bucket).download(path).catch(() => ({ data: null }))
     if (data) return data.arrayBuffer()
     await new Promise(resolve => setTimeout(resolve, attempt * 300))
   }

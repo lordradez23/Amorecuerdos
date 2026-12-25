@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import Icon, { DATE_ICON, PLACE_ICON } from '@/components/ui/Icon'
+import { formatDate } from '@/lib/utils/formatDate'
 import Modal from '@/components/ui/Modal'
 import type { Memory } from '@/lib/album/types'
 
@@ -81,10 +83,10 @@ export default function SearchModal({ memories, open, onClose, onNavigateToPage,
                       {r.caption ?? <span className="text-ink/30 font-nunito text-sm italic">No caption</span>}
                     </p>
                     <div className="flex gap-3 mt-0.5">
-                      {r.place && <span className="font-nunito text-xs text-ink/50">📍 {r.place}</span>}
+                      {r.place && <span className="flex items-center gap-1 font-nunito text-xs text-ink/70"><Icon d={PLACE_ICON} className="w-3.5 h-3.5" />{r.place}</span>}
                       {r.memory_date && (
-                        <span className="font-nunito text-xs text-ink/50">
-                          📅 {new Date(r.memory_date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                        <span className="flex items-center gap-1 font-nunito text-xs text-ink/70">
+                          <Icon d={DATE_ICON} className="w-3.5 h-3.5" />{formatDate(r.memory_date)}
                         </span>
                       )}
                     </div>

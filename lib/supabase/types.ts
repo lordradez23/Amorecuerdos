@@ -56,6 +56,7 @@ export interface Database {
           cloth_colour: string
           member_a: string
           member_b: string | null
+          together_since: string | null
           created_at: string
         }
         Insert: {
@@ -71,6 +72,7 @@ export interface Database {
           title?: string
           cover_photo?: string | null
           cloth_colour?: string
+          together_since?: string | null
         }
         Relationships: [
           { foreignKeyName: 'albums_member_a_fkey'; columns: ['member_a']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
@@ -201,6 +203,15 @@ export interface Database {
           { foreignKeyName: 'memory_notes_author_id_fkey'; columns: ['author_id']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
         ]
       }
+      letters: {
+        Row: { id: string; album_id: string; author_id: string; body: string; photo: string | null; opens_at: string; told_at: string | null; created_at: string }
+        Insert: { album_id: string; author_id: string; body: string; photo?: string | null; opens_at: string }
+        Update: Record<never, never>
+        Relationships: [
+          { foreignKeyName: 'letters_album_id_fkey'; columns: ['album_id']; isOneToOne: false; referencedRelation: 'albums'; referencedColumns: ['id'] },
+          { foreignKeyName: 'letters_author_id_fkey'; columns: ['author_id']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id'] },
+        ]
+      }
     }
     Views: Record<never, never>
     Functions: {
@@ -209,6 +220,8 @@ export interface Database {
       remove_push_subscription: { Args: { endpoint: string }; Returns: undefined }
       notify_partner: { Args: { photo_count: number }; Returns: string | null }
       notify_note: { Args: { note_id: string }; Returns: string | null }
+      sealed_letters: { Args: Record<never, never>; Returns: { id: string; author_id: string; opens_at: string }[] }
+      notify_letter: { Args: { letter_id: string }; Returns: string | null }
       confirm_push: { Args: Record<never, never>; Returns: string | null }
       take_push_job: { Args: { job: string }; Returns: unknown }
       restore_memory: { Args: { memory_id: string }; Returns: undefined }

@@ -67,6 +67,12 @@ export async function notifyNote(noteId: string) {
   if (job) await send(job)
 }
 
+/** Tells the other person that a sealed letter is waiting */
+export async function notifyLetter(letterId: string) {
+  const { data: job } = await createClient().rpc('notify_letter', { letter_id: letterId })
+  if (job) await send(job)
+}
+
 /** Shows straight away that notifications reach this phone */
 async function confirmPush() {
   const { data: job } = await createClient().rpc('confirm_push')

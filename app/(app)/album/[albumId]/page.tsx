@@ -1,9 +1,24 @@
+import type { Viewport } from 'next'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { CLOTH_COOKIE, clothOf } from '@/lib/utils/clothColours'
 import { redirect } from 'next/navigation'
 import AlbumShell from './AlbumShell'
 
-export default async function AlbumPage({ params }: { params: Promise<{ albumId: string }> }) {
+interface Props {
+  params: Promise<{ albumId: string }>
+  /** `page` is the open page, so that refreshing stays on it. Without it the cover shows. */
+  searchParams: Promise<{ page?: string }>
+}
+
+/** The status bar starts in the cover's colour, rather than changing to it */
+export async function generateViewport(): Promise<Viewport> {
+  return { themeColor: clothOf((await cookies()).get(CLOTH_COOKIE)?.value).value }
+}
+
+export default async function AlbumPage({ params, searchParams }: Props) {
   const { albumId } = await params
+  const { page: openPage } = await searchParams
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/sign-in')
@@ -11,7 +26,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
   // Album + membership check
   const { data: album } = await supabase
     .from('albums')
-    .select('id, title, cloth_colour, cover_photo, member_a, member_b')
+    .select('id, title, cloth_colour, cover_photo, member_a, member_b, together_since')
     .eq('id', albumId)
     .single()
 
@@ -110,6 +125,7 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
       memberA={memberA}
       memberB={memberB}
       currentUserId={user.id}
+      openPage={openPage}
       initialChapters={chapters as any}
       initialNotes={notesRaw ?? []}
       coverUrl={coverUrl}

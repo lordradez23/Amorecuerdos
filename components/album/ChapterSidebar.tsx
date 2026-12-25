@@ -1,7 +1,9 @@
 'use client'
 
+import Icon from '@/components/ui/Icon'
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { SLOT_COUNTS } from '@/lib/album/layouts'
 import type { Chapter } from '@/lib/album/types'
 
 interface Props {
@@ -18,6 +20,7 @@ const LAYOUT_LABELS: Record<string, string> = { single: '1 photo', two: '2 photo
 
 export default function ChapterSidebar({ albumId, chapters, currentPageId, onNavigate, onChaptersChanged, onPageAdded }: Props) {
   const supabase = createClient()
+  const pageIds = chapters.flatMap(c => c.pages.map(p => p.id)) // numbered through the whole album, like the pages themselves
   const [newChapterTitle, setNewChapterTitle] = useState('')
   const [addingChapter, setAddingChapter] = useState(false)
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null)
@@ -89,14 +92,14 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
                   className="input-field text-sm py-1 flex-1"
                 />
                 <button type="submit" className="btn-primary text-xs px-2 py-1">Save</button>
-                <button type="button" onClick={() => setEditingChapterId(null)} className="btn-ghost text-xs px-2 py-1">✕</button>
+                <button type="button" onClick={() => setEditingChapterId(null)} aria-label="Cancel" className="btn-ghost text-xs px-2 py-1"><Icon d="M6 18L18 6M6 6l12 12" className="w-4 h-4" /></button>
               </form>
             ) : (
               <>
                 <span className="font-newsreader text-lg text-ink flex-1 truncate">{chapter.title}</span>
                 <button
                   onClick={() => { setEditingChapterId(chapter.id); setEditTitle(chapter.title) }}
-                  className="w-9 h-9 flex items-center justify-center rounded-lg lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 text-ink/50 hover:text-plum transition-opacity"
+                  className="w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-lg lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 text-ink/50 hover:text-plum transition-opacity"
                   aria-label={`Rename ${chapter.title}`}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -105,7 +108,7 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
                 </button>
                 <button
                   onClick={() => setConfirmDeleteId(chapter.id)}
-                  className="w-9 h-9 flex items-center justify-center rounded-lg lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 text-ink/50 hover:text-red-400 transition-opacity"
+                  className="w-11 h-11 lg:w-9 lg:h-9 flex items-center justify-center rounded-lg lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 text-ink/50 hover:text-red-400 transition-opacity"
                   aria-label={`Delete ${chapter.title}`}
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -128,18 +131,18 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
 
           {/* Pages */}
           <div className="flex flex-col gap-1">
-            {chapter.pages.map((page, idx) => (
+            {chapter.pages.map(page => (
               <button
                 key={page.id}
                 onClick={() => onNavigate(page.id)}
-                className={`flex items-center justify-between text-left px-3 h-10 rounded-lg text-sm font-nunito transition-colors ${
+                className={`flex items-center justify-between text-left px-3 h-11 rounded-lg text-sm font-nunito transition-colors ${
                   currentPageId === page.id
                     ? 'bg-plum/10 text-plum font-semibold'
                     : 'text-ink/70 hover:bg-fold/40 hover:text-ink'
                 }`}
               >
-                <span>Page {idx + 1}</span>
-                <span className="text-ink/50 text-xs font-normal">{LAYOUT_LABELS[page.layout]}</span>
+                <span>Page {pageIds.indexOf(page.id) + 1}</span>
+                <span className="text-ink/70 text-xs font-normal">{page.memories.filter(m => !m.deleted_at).length} of {SLOT_COUNTS[page.layout]} filled</span>
               </button>
             ))}
 
@@ -163,7 +166,7 @@ export default function ChapterSidebar({ albumId, chapters, currentPageId, onNav
             className="input-field text-sm py-1 flex-1"
           />
           <button type="submit" className="btn-primary text-xs px-2 py-1">Add</button>
-          <button type="button" onClick={() => setAddingChapter(false)} className="btn-ghost text-xs px-2 py-1">✕</button>
+          <button type="button" onClick={() => setAddingChapter(false)} aria-label="Cancel" className="btn-ghost text-xs px-2 py-1"><Icon d="M6 18L18 6M6 6l12 12" className="w-4 h-4" /></button>
         </form>
       ) : (
         <button
@@ -187,7 +190,7 @@ function AddPageButton({ onAdd }: { onAdd: (layout: typeof LAYOUTS[number]) => v
       <button
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
-        className="flex items-center gap-2 h-10 px-3 font-nunito text-sm text-ink/60 hover:text-plum transition-colors"
+        className="flex items-center gap-2 h-11 px-3 font-nunito text-sm text-ink/70 hover:text-plum transition-colors"
       >
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.5v15m7.5-7.5h-15" />

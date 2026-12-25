@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Modal from '@/components/ui/Modal'
+import Icon, { DATE_ICON, PLACE_ICON } from '@/components/ui/Icon'
 import Field from '@/components/ui/Field'
 import { createClient } from '@/lib/supabase/client'
 import { formatDate } from '@/lib/utils/formatDate'
@@ -62,12 +63,12 @@ export default function MemoryModal({
             )}
             <div className="flex gap-4 flex-wrap">
               {memory.memory_date && (
-                <span className="font-nunito text-sm text-ink/70">
-                  📅 {formatDate(memory.memory_date)}
+                <span className="flex items-center gap-1.5 font-nunito text-sm text-ink/70">
+                  <Icon d={DATE_ICON} className="w-4 h-4" />{formatDate(memory.memory_date)}
                 </span>
               )}
               {memory.place && (
-                <span className="font-nunito text-sm text-ink/70">📍 {memory.place}</span>
+                <span className="flex items-center gap-1.5 font-nunito text-sm text-ink/70"><Icon d={PLACE_ICON} className="w-4 h-4" />{memory.place}</span>
               )}
             </div>
           </div>

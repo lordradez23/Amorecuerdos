@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react'
 import { fullUrl } from '@/lib/album/fullPhoto'
 
 /** Shows a photo only once it is sharp, never a blurry version first */
-export default function FullPhoto({ path, thumbUrl, alt, className, onFailed }: {
+export default function FullPhoto({ path, bucket, thumbUrl, alt, className, onFailed }: {
   path: string
+  /** Where the photo is kept, if not with the album's */
+  bucket?: string
   /** Only used if the full photo can't be loaded */
   thumbUrl?: string | null
   alt: string
@@ -23,7 +25,7 @@ export default function FullPhoto({ path, thumbUrl, alt, className, onFailed }: 
   useEffect(() => {
     let current = true
     setState('loading')
-    fullUrl(path).then(link => { if (current) setUrl(link) }, () => { if (current) fail() })
+    fullUrl(path, bucket).then(link => { if (current) setUrl(link) }, () => { if (current) fail() })
     return () => { current = false }
   }, [path])
 

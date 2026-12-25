@@ -97,7 +97,7 @@ export default function PhotoViewer({
   const lastNote = notes.at(-1)
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Photo viewer" className="fixed inset-0 z-40 flex flex-col bg-black text-white animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-label="Photo viewer" className="fixed inset-0 z-40 flex flex-col bg-black text-white pb-[env(safe-area-inset-bottom)] animate-fade-in">
       <div className="h-14 px-2 flex items-center justify-between flex-shrink-0">
         <button onClick={() => history.back()} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-white/10">
           <Icon d="M6 18L18 6M6 6l12 12" />
