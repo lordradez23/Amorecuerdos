@@ -1,9 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import FullPhoto from './FullPhoto'
 import MemoryModal from './MemoryModal'
 import Icon from '@/components/ui/Icon'
+import { fullUrl } from '@/lib/album/fullPhoto'
 import type { Memory, Note } from '@/lib/album/types'
 
 interface Profile { id: string; display_name: string; avatar_url: string | null }
@@ -11,7 +13,7 @@ interface Props {
   /** Everything that can be swiped through, in album order */
   memories: Memory[]
   startId: string
-  /** Small versions, shown until the full one arrives */
+  /** Small versions, for videos and photos that can't be loaded */
   signedUrls: Record<string, string>
   notesByMemory: Record<string, Note[]>
   memberA: Profile | null
@@ -33,21 +35,7 @@ export default function PhotoViewer({
   const [details, setDetails] = useState(false)
   const track = useRef<HTMLDivElement>(null)
   const currentId = useRef(startId)
-  const links = useRef(new Map<string, Promise<string>>())
   const memory = memories[index] as Memory | undefined
-
-  /** Links to full-size files, each fetched once so swiping back is instant */
-  const fullUrl = useCallback((path: string) => {
-    let link = links.current.get(path)
-    if (!link) {
-      link = fetch(`/api/signed-url?bucket=originals&path=${encodeURIComponent(path)}`)
-        .then(res => (res.ok ? res.json() : Promise.reject(new Error('No link'))))
-        .then(({ url }) => url as string)
-      link.catch(() => links.current.delete(path)) // so the next visit tries again
-      links.current.set(path, link)
-    }
-    return link
-  }, [])
 
   // Stay on the same photo when others come or go. If it was deleted, the next
   // one takes its place.
@@ -119,7 +107,7 @@ export default function PhotoViewer({
             <div key={m.id} className="relative w-full h-full flex-shrink-0 snap-center snap-always">
               {/* Only the neighbours are loaded, so a big album stays quick */}
               {Math.abs(i - index) <= 1 && (
-                <Slide memory={m} thumbUrl={signedUrls[m.id]} active={i === index} fullUrl={fullUrl} />
+                <Slide memory={m} thumbUrl={signedUrls[m.id]} active={i === index} />
               )}
             </div>
           ))}
@@ -155,22 +143,21 @@ export default function PhotoViewer({
   )
 }
 
-function Slide({ memory, thumbUrl, active, fullUrl }: {
-  memory: Memory; thumbUrl?: string; active: boolean; fullUrl: (path: string) => Promise<string>
-}) {
+function Slide({ memory, thumbUrl, active }: { memory: Memory; thumbUrl?: string; active: boolean }) {
+  const isVideo = memory.media_type === 'video'
   const [url, setUrl] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const video = useRef<HTMLVideoElement>(null)
 
   useEffect(() => {
-    if (!memory.media_url) return
+    if (!memory.media_url || !isVideo) return
     let current = true
     fullUrl(memory.media_url).then(
       link => { if (current) setUrl(link) },
       () => { if (current) setFailed(true) }
     )
     return () => { current = false }
-  }, [memory.media_url, fullUrl])
+  }, [memory.media_url, isVideo])
 
   useEffect(() => {
     if (!active) video.current?.pause()
@@ -179,13 +166,12 @@ function Slide({ memory, thumbUrl, active, fullUrl }: {
   const fill = 'absolute inset-0 w-full h-full object-contain'
   return (
     <>
-      {memory.media_type === 'video' && url ? (
+      {!isVideo && memory.media_url ? (
+        <FullPhoto path={memory.media_url} thumbUrl={thumbUrl} alt={memory.caption ?? 'Memory'} onFailed={() => setFailed(true)} className={fill} />
+      ) : url ? (
         <video ref={video} src={url} poster={thumbUrl} controls playsInline preload="metadata" className={fill} />
-      ) : (
-        <>
-          {thumbUrl && <img src={thumbUrl} alt={url ? '' : memory.caption ?? 'Memory'} className={fill} />}
-          {url && <img src={url} alt={memory.caption ?? 'Memory'} onError={() => setFailed(true)} className={fill} />}
-        </>
+      ) : thumbUrl && (
+        <img src={thumbUrl} alt={memory.caption ?? 'Memory'} className={fill} />
       )}
       {failed && (
         <p role="alert" className="absolute bottom-3 inset-x-0 text-center font-nunito text-sm">

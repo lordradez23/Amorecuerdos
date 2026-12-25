@@ -208,6 +208,7 @@ export interface Database {
       save_push_subscription: { Args: { endpoint: string; p256dh: string; auth: string; time_zone: string }; Returns: undefined }
       remove_push_subscription: { Args: { endpoint: string }; Returns: undefined }
       notify_partner: { Args: { photo_count: number }; Returns: string | null }
+      confirm_push: { Args: Record<never, never>; Returns: string | null }
       take_push_job: { Args: { job: string }; Returns: unknown }
       restore_memory: { Args: { memory_id: string }; Returns: undefined }
       accept_request: { Args: { request_id: string }; Returns: string }

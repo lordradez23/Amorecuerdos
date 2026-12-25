@@ -7,7 +7,7 @@ module.exports = {
       colors: {
         page:  '#F5F4F7',
         ink:   '#2D2938',
-        plum:  '#6B4A64',
+        plum:  'rgb(var(--plum) / <alpha-value>)' /* follows the cover: ClothTheme */,
         blush: '#E8CBD2',
         sage:  '#A8B7A5',
         fold:  '#D6D3DC',

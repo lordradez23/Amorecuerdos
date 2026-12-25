@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import AlbumCover from '@/components/album/AlbumCover'
+import ClothTheme from '@/components/album/ClothTheme'
 import ChapterSidebar from '@/components/album/ChapterSidebar'
 import PhotoViewer from '@/components/album/PhotoViewer'
 import PageSpread from '@/components/album/PageSpread'
@@ -13,6 +14,7 @@ import OnThisDayModal from '@/components/album/OnThisDayModal'
 import BinModal from '@/components/album/BinModal'
 import ShareModal from '@/components/album/ShareModal'
 import NotificationsModal from '@/components/pwa/NotificationsModal'
+import NotificationsPrompt from '@/components/pwa/NotificationsPrompt'
 import { refreshPush } from '@/components/pwa/push'
 import { takeSharedFiles } from '@/components/pwa/sharedFiles'
 import { toMemory } from '@/components/upload/useUploader'
@@ -322,6 +324,7 @@ export default function AlbumShell({
 
   return (
     <div className="h-dvh flex flex-col bg-page overflow-hidden">
+      <ClothTheme colour={album.cloth_colour} />
       {/* Top bar */}
       <header className="h-14 px-3 sm:px-5 flex items-center justify-between gap-3 border-b border-fold/60 bg-white flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -351,6 +354,14 @@ export default function AlbumShell({
           <MoreMenu onNotifications={() => setPanel('notifications')} onBin={() => setPanel('bin')} onDownload={handleDownload} />
         </div>
       </header>
+
+      {album.member_b && (
+        <NotificationsPrompt
+          partnerName={(memberA?.id === currentUserId ? memberB : memberA)?.display_name ?? 'your other half'}
+          settingsOpen={panel === 'notifications'}
+          onOpenSettings={() => setPanel('notifications')}
+        />
+      )}
 
       {/* Body */}
       <div className="relative flex flex-1 min-h-0">

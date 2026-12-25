@@ -27,6 +27,7 @@ export async function turnOnPush(): Promise<PushState> {
   await (await currentSubscription())?.unsubscribe() // it may belong to an older key
   const registration = await navigator.serviceWorker.ready
   await save(await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }))
+  confirmPush().catch(() => {})
   return 'on'
 }
 
@@ -57,5 +58,15 @@ async function save(subscription: PushSubscription) {
 /** Tells the other person about new photos, if they want to know */
 export async function notifyPartner(photoCount: number) {
   const { data: job } = await createClient().rpc('notify_partner', { photo_count: photoCount })
-  if (job) await fetch('/api/push', { method: 'POST', body: JSON.stringify({ job }), keepalive: true })
+  if (job) await send(job)
+}
+
+/** Shows straight away that notifications reach this phone */
+async function confirmPush() {
+  const { data: job } = await createClient().rpc('confirm_push')
+  if (job) await send(job)
+}
+
+function send(job: string) {
+  return fetch('/api/push', { method: 'POST', body: JSON.stringify({ job }), keepalive: true })
 }

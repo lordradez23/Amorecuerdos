@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { CLOTH_COLOURS } from '@/lib/utils/clothColours'
 import { ACCEPTED_IMAGE_TYPES, validateFile, validationErrorMessage } from '@/lib/utils/fileValidation'
 import { compressImage } from '@/lib/utils/imageCompression'
+import ClothTheme from './ClothTheme'
 import InstallButton from '@/components/pwa/InstallButton'
 import Field from '@/components/ui/Field'
 
@@ -128,6 +129,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
 
   return (
     <div className={`min-h-dvh flex flex-col items-center justify-center px-6 py-10 ${light ? 'text-ink' : 'text-white'}`} style={clothStyle}>
+      <ClothTheme colour={colour} />
       <div className="w-full max-w-sm flex flex-col items-center gap-8 animate-fade-in">
 
         {/* Cover photo */}
