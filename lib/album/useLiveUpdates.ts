@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 
-const TABLES = ['albums', 'chapters', 'pages', 'memories', 'memory_notes', 'partner_requests']
+const TABLES = ['albums', 'chapters', 'pages', 'memories', 'memory_notes', 'partner_requests', 'profiles']
 
 /** Reloads the album's data whenever either person changes something */
 export function useLiveUpdates(albumId: string) {

@@ -337,6 +337,7 @@ export default function AlbumShell({
           album={album}
           memberA={memberA}
           memberB={memberB}
+          partner={partner}
           coverUrl={coverUrl}
           onEnter={() => setShowCover(false)}
           partnerLabel={album.member_b ? null : partnerLabel}
