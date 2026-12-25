@@ -24,19 +24,23 @@ interface Props {
   album: Album
   memberA: Profile | null
   memberB: Profile | null
+  /** Whichever of them isn't you */
+  partner: Profile | null
   coverUrl: string | null
   onEnter: () => void
   partnerLabel: string | null
   onPartner: () => void
 }
 
-export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter, partnerLabel, onPartner }: Props) {
+export default function AlbumCover({ album, memberA, memberB, partner, coverUrl, onEnter, partnerLabel, onPartner }: Props) {
   const router = useRouter()
   const supabase = createClient()
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(album.title)
   const [colour, setColour] = useState(album.cloth_colour)
   const [since, setSince] = useState(album.together_since ?? '')
+  const partnerName = partner?.display_name ?? ''
+  const [nickname, setNickname] = useState(partnerName)
   const [localCoverUrl, setLocalCoverUrl] = useState(coverUrl)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -48,7 +52,8 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
     setTitle(album.title)
     setColour(album.cloth_colour)
     setSince(album.together_since ?? '')
-  }, [album.title, album.cloth_colour, album.together_since])
+    setNickname(partnerName)
+  }, [album.title, album.cloth_colour, album.together_since, partnerName])
   // The link changes on every refresh, the photo only when its path does
   useEffect(() => { setLocalCoverUrl(coverUrl) }, [album.cover_photo])
 
@@ -80,7 +85,8 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
     if (since && new Date(`${since}T00:00`) > new Date()) { setError('The day you got together can’t be in the future.'); return }
     setSaving(true)
     setError('')
-    const { error } = await supabase.from('albums').update({ title, cloth_colour: colour, together_since: since || null }).eq('id', album.id)
+    let { error } = await supabase.from('albums').update({ title, cloth_colour: colour, together_since: since || null }).eq('id', album.id)
+    if (!error && nickname.trim() !== partnerName) ({ error } = await supabase.rpc('name_partner', { nickname }))
     setSaving(false)
     if (error) { setError(error.message); return }
     setEditing(false)
@@ -91,6 +97,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
     setTitle(album.title)
     setColour(album.cloth_colour)
     setSince(album.together_since ?? '')
+    setNickname(partnerName)
     setError('')
     setEditing(false)
   }
@@ -175,6 +182,7 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
         {editing ? (
           <div className="w-full flex flex-col gap-5 bg-white text-ink rounded-2xl p-5 shadow-lg">
             <Field id="album-title" label="Album title" value={title} onChange={setTitle} />
+            {partner && <Field id="nickname" label="Your nickname for them" value={nickname} onChange={setNickname} maxLength={40} placeholder="Empty for their own name" />}
             <Field id="together-since" label="Together since" type="date" value={since} onChange={setSince} />
             <div className="flex flex-col gap-2">
               <span className="font-nunito text-sm text-ink/70">Cover colour</span>
@@ -204,9 +212,9 @@ export default function AlbumCover({ album, memberA, memberB, coverUrl, onEnter,
           </div>
         ) : (
           <>
-            <div className="text-center flex flex-col gap-1">
+            <div className="w-full text-center flex flex-col gap-1">
               <h1 className="font-newsreader text-4xl break-words">{title}</h1>
-              {nameA && nameB && <p className="font-caveat text-2xl">{nameA} & {nameB}</p>}
+              {nameA && nameB && <p className="font-caveat text-2xl break-words">{nameA} & {nameB}</p>}
               {album.together_since && <TogetherCounter since={album.together_since} />}
             </div>
 

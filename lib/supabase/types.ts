@@ -224,6 +224,7 @@ export interface Database {
       notify_letter: { Args: { letter_id: string }; Returns: string | null }
       confirm_push: { Args: Record<never, never>; Returns: string | null }
       take_push_job: { Args: { job: string }; Returns: unknown }
+      name_partner: { Args: { nickname: string }; Returns: undefined }
       restore_memory: { Args: { memory_id: string }; Returns: undefined }
       accept_request: { Args: { request_id: string }; Returns: string }
     }

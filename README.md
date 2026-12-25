@@ -175,7 +175,8 @@ Amorecuerdos/
 │       ├── 009_notifications.sql   ← Phone notifications and the morning reminder
 │       ├── 010_confirm_push.sql    ← The notification you get when turning them on
 │       ├── 011_note_replies.sql    ← Any number of notes each, and telling the other person
-│       └── 012_together_and_letters.sql ← The day you got together, and sealed letters
+│       ├── 012_together_and_letters.sql ← The day you got together, and sealed letters
+│       └── 013_nicknames.sql       ← Each person names the other
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -323,6 +324,7 @@ supabase/migrations/009_notifications.sql  ← Run ninth
 supabase/migrations/010_confirm_push.sql   ← Run tenth
 supabase/migrations/011_note_replies.sql   ← Run eleventh
 supabase/migrations/012_together_and_letters.sql ← Run twelfth
+supabase/migrations/013_nicknames.sql      ← Run thirteenth
 ```
 
 The second file also creates the three private storage buckets.
@@ -483,6 +485,9 @@ You can have one sent request at a time, and cancel it whenever you like.
 
 ### Together since
 - **Edit cover** has the day you got together. The cover counts the years, months and days since, and the days until the next year
+
+### Nicknames
+- In **Edit cover** each person can give the other a nickname. It replaces their display name everywhere, for both, including notifications. Left empty, it goes back to the name they signed up with
 
 ### Letters
 - A letter has text, an optional photo and an opening date (midnight where the author is). It can be deleted while sealed, but not changed
