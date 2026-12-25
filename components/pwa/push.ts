@@ -61,6 +61,12 @@ export async function notifyPartner(photoCount: number) {
   if (job) await send(job)
 }
 
+/** Tells the other person about a note, if they want to know */
+export async function notifyNote(noteId: string) {
+  const { data: job } = await createClient().rpc('notify_note', { note_id: noteId })
+  if (job) await send(job)
+}
+
 /** Shows straight away that notifications reach this phone */
 async function confirmPush() {
   const { data: job } = await createClient().rpc('confirm_push')

@@ -4,35 +4,40 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import FullPhoto from './FullPhoto'
 import MemoryModal from './MemoryModal'
+import NotesModal from './NotesModal'
 import Icon from '@/components/ui/Icon'
 import { fullUrl } from '@/lib/album/fullPhoto'
+import { formatDate } from '@/lib/utils/formatDate'
 import type { Memory, Note } from '@/lib/album/types'
 
-interface Profile { id: string; display_name: string; avatar_url: string | null }
 interface Props {
   /** Everything that can be swiped through, in album order */
   memories: Memory[]
   startId: string
+  /** Open with the notes showing, after a tap on a notification about one */
+  startWithNotes: boolean
   /** Small versions, for videos and photos that can't be loaded */
   signedUrls: Record<string, string>
   notesByMemory: Record<string, Note[]>
-  memberA: Profile | null
-  memberB: Profile | null
+  partnerName: string
   currentUserId: string
   /** Gets the page of the last photo looked at, or null if none are left */
   onClose: (pageId: string | null) => void
   onUpdated: (memory: Memory, patch: Partial<Memory>) => void
   onDeleted: (memory: Memory) => void
   onNoteSaved: (note: Note) => void
+  onNoteDeleted: (noteId: string) => void
 }
 
+export const NOTE_ICON = 'M8.625 9.75h6.75m-6.75 3h4.5M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97 5.969 5.969 0 006 18.75 7.96 7.96 0 013 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z'
+
 export default function PhotoViewer({
-  memories, startId, signedUrls, notesByMemory, memberA, memberB, currentUserId,
-  onClose, onUpdated, onDeleted, onNoteSaved,
+  memories, startId, startWithNotes, signedUrls, notesByMemory, partnerName, currentUserId,
+  onClose, onUpdated, onDeleted, onNoteSaved, onNoteDeleted,
 }: Props) {
   const [position, setPosition] = useState(() => Math.max(0, memories.findIndex(m => m.id === startId)))
   const index = Math.min(position, memories.length - 1) // the last photo may have just been deleted
-  const [details, setDetails] = useState(false)
+  const [panel, setPanel] = useState<'details' | 'notes' | null>(startWithNotes ? 'notes' : null)
   const track = useRef<HTMLDivElement>(null)
   const currentId = useRef(startId)
   const memory = memories[index] as Memory | undefined
@@ -61,12 +66,12 @@ export default function PhotoViewer({
     track.current!.scrollTo({ left: (index + by) * track.current!.clientWidth, behavior: 'smooth' })
   }
 
-  // The phone's Back button closes the details, then the viewer, rather than
+  // The phone's Back button closes the details or notes, then the viewer, rather than
   // leaving the album. Every other way of closing goes through it too.
   const onBack = useRef(() => {})
   onBack.current = () => {
-    if (!details || !memory) return onClose(memory?.page_id ?? null)
-    setDetails(false)
+    if (!panel || !memory) return onClose(memory?.page_id ?? null)
+    setPanel(null)
     pushViewer()
   }
   useEffect(() => {
@@ -77,7 +82,7 @@ export default function PhotoViewer({
   }, [])
 
   useEffect(() => {
-    if (details) return // the keys belong to the details
+    if (panel) return // the keys belong to it
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') history.back()
       if (e.key === 'ArrowRight') go(1)
@@ -88,6 +93,8 @@ export default function PhotoViewer({
   })
 
   if (!memory) return null
+  const notes = notesByMemory[memory.id] ?? []
+  const lastNote = notes.at(-1)
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Photo viewer" className="fixed inset-0 z-40 flex flex-col bg-black text-white animate-fade-in">
@@ -96,7 +103,7 @@ export default function PhotoViewer({
           <Icon d="M6 18L18 6M6 6l12 12" />
         </button>
         <span className="font-nunito text-sm text-white/70">{index + 1} of {memories.length}</span>
-        <button onClick={() => setDetails(true)} className="h-11 px-3 rounded-lg font-nunito text-sm font-semibold hover:bg-white/10">
+        <button onClick={() => setPanel('details')} className="h-11 px-3 rounded-lg font-nunito text-sm font-semibold hover:bg-white/10">
           Details
         </button>
       </div>
@@ -121,21 +128,35 @@ export default function PhotoViewer({
         <p className="font-nunito text-xs text-white/70">
           {[memory.memory_date && formatDate(memory.memory_date), memory.place].filter(Boolean).join(' · ')}
         </p>
+        <button onClick={() => setPanel('notes')} className="mt-2 max-w-full h-11 px-4 flex items-center gap-2 rounded-full bg-white/15 hover:bg-white/25 font-nunito text-sm">
+          <Icon d={NOTE_ICON} className="w-5 h-5 flex-shrink-0" />
+          <span className="truncate">
+            {lastNote ? `${lastNote.author_id === currentUserId ? 'You' : partnerName}: ${lastNote.note}` : 'Leave a note'}
+          </span>
+          {notes.length > 1 && <span className="flex-shrink-0 text-white/70">{notes.length} notes</span>}
+        </button>
       </div>
 
-      {details && (
+      {panel === 'details' && (
         <MemoryModal
           key={memory.id}
           memory={memory}
-          notes={notesByMemory[memory.id] ?? []}
-          memberA={memberA}
-          memberB={memberB}
-          currentUserId={currentUserId}
           open
-          onClose={() => setDetails(false)}
+          onClose={() => setPanel(null)}
           onUpdated={patch => onUpdated(memory, patch)}
-          onNoteSaved={onNoteSaved}
           onDeleted={() => onDeleted(memory)}
+        />
+      )}
+      {panel === 'notes' && (
+        <NotesModal
+          key={memory.id}
+          memoryId={memory.id}
+          notes={notes}
+          partnerName={partnerName}
+          currentUserId={currentUserId}
+          onClose={() => setPanel(null)}
+          onSaved={onNoteSaved}
+          onDeleted={onNoteDeleted}
         />
       )}
     </div>,
@@ -193,8 +214,4 @@ function Arrow({ label, side, d, onClick }: { label: string; side: string; d: st
 
 function pushViewer() {
   history.pushState({ ...history.state, viewer: true }, '')
-}
-
-function formatDate(date: string) {
-  return new Date(`${date}T00:00`).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })
 }

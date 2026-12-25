@@ -2,17 +2,19 @@
 
 import { useState } from 'react'
 import FullPhoto from './FullPhoto'
+import { NOTE_ICON } from './PhotoViewer'
 import Uploader from '@/components/upload/Uploader'
 import Icon from '@/components/ui/Icon'
 import Modal from '@/components/ui/Modal'
 import { toMemory } from '@/components/upload/useUploader'
 import { SLOT_COUNTS } from '@/lib/album/layouts'
-import type { Memory, PageData, SlotRef } from '@/lib/album/types'
+import type { Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
 interface Props {
   page: PageData
   albumId: string
   signedUrls: Record<string, string>
+  notesByMemory: Record<string, Note[]>
   onOpenMemory: (memoryId: string) => void
   onMemoryAdded: (memory: Memory) => void
   onReserveSlots: (slot: number, count: number) => Promise<SlotRef[]>
@@ -28,7 +30,7 @@ const SLOT_GRIDS: Record<string, string> = {
 }
 
 export default function PageLayout({
-  page, albumId, signedUrls, onOpenMemory, onMemoryAdded, onReserveSlots,
+  page, albumId, signedUrls, notesByMemory, onOpenMemory, onMemoryAdded, onReserveSlots,
 }: Props) {
   const [uploadingSlot, setUploadingSlot] = useState<number | null>(null)
 
@@ -47,6 +49,7 @@ export default function PageLayout({
                 key={slot}
                 memory={memory}
                 signedUrl={signedUrls[memory.id] ?? null}
+                noteCount={notesByMemory[memory.id]?.length ?? 0}
                 onClick={() => onOpenMemory(memory.id)}
               />
             )
@@ -85,7 +88,7 @@ export default function PageLayout({
   )
 }
 
-function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl: string | null; onClick: () => void }) {
+function MemorySlot({ memory, signedUrl, noteCount, onClick }: { memory: Memory; signedUrl: string | null; noteCount: number; onClick: () => void }) {
   // Gentler than the stored tilt, so wide prints don't overlap
   const tilt = (memory.tilt ?? 0) / 2
 
@@ -93,7 +96,7 @@ function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl:
     <button
       onClick={onClick}
       className="relative w-full h-full min-w-0 min-h-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum rounded-sm"
-      aria-label={memory.caption ?? 'View memory'}
+      aria-label={(memory.caption ?? 'View memory') + (noteCount > 0 ? `, ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}` : '')}
     >
       <div
         className="w-full h-full transition-transform duration-200 group-hover:scale-[1.02]"
@@ -121,6 +124,12 @@ function MemorySlot({ memory, signedUrl, onClick }: { memory: Memory; signedUrl:
         <div className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-ink/20 rounded-bl-sm" aria-hidden="true" />
         <div className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-ink/20 rounded-br-sm" aria-hidden="true" />
       </div>
+
+      {noteCount > 0 && (
+        <span className="absolute top-3 right-3 h-7 px-2 flex items-center gap-1 rounded-full bg-white/90 text-plum font-nunito text-xs font-semibold shadow-sm">
+          <Icon d={NOTE_ICON} className="w-4 h-4" />{noteCount}
+        </span>
+      )}
 
       {/* Caption overlay */}
       {memory.caption && (

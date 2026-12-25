@@ -76,18 +76,12 @@ export default async function AlbumPage({ params }: { params: Promise<{ albumId:
       })),
   }))
 
-  // All memory IDs for notes fetch
-  const allMemoryIds = chapters
-    .flatMap(c => c.pages)
-    .flatMap(p => p.memories)
-    .map((m: any) => m.id)
-
-  const { data: notesRaw } = allMemoryIds.length > 0
-    ? await supabase
-        .from('memory_notes')
-        .select('id, memory_id, author_id, note')
-        .in('memory_id', allMemoryIds)
-    : { data: [] }
+  // Row level security limits these to this album.
+  // shortcut: the newest 1000 notes (the API's limit), load the rest per photo if an album gets there
+  const { data: notesRaw } = await supabase
+    .from('memory_notes')
+    .select('id, memory_id, author_id, note, created_at')
+    .order('created_at', { ascending: false })
 
   // Pre-generate signed URLs for thumb images (server-side, first load)
   const memoriesWithThumbs = chapters

@@ -135,9 +135,10 @@ Amorecuerdos/
 │   │   ├── ChapterSidebar.tsx      ← Chapter/page navigation + add/rename/delete
 │   │   ├── PartnerModal.tsx        ← Find a partner, send / accept / decline requests
 │   │   ├── PhotoViewer.tsx         ← Full-screen photos and videos, swiped through
-│   │   ├── MemoryModal.tsx         ← Details of a memory: caption, story, date, place, notes
+│   │   ├── MemoryModal.tsx         ← Details of a memory: caption, story, date, place
+│   │   ├── NotesModal.tsx          ← The conversation under a photo
 │   │   ├── SearchModal.tsx         ← Live search across captions, stories, places, dates
-│   │   ├── TimelineModal.tsx       ← Memories grouped by year → month
+│   │   ├── TimelineModal.tsx       ← Memories grouped by day
 │   │   ├── OnThisDayModal.tsx      ← Memories from same calendar date in past years
 │   │   └── BinModal.tsx            ← Soft-deleted items — restore or permanently delete
 │   ├── auth/
@@ -170,7 +171,8 @@ Amorecuerdos/
 │       ├── 007_album_name.sql      ← New albums are called Amorecuerdos
 │       ├── 008_bin_fixes.sql       ← Restoring photos, deleting their files
 │       ├── 009_notifications.sql   ← Phone notifications and the morning reminder
-│       └── 010_confirm_push.sql    ← The notification you get when turning them on
+│       ├── 010_confirm_push.sql    ← The notification you get when turning them on
+│       └── 011_note_replies.sql    ← Any number of notes each, and telling the other person
 │
 ├── middleware.ts                   ← Edge auth guard: unauthed → /sign-in; authed on /sign-in → /
 ├── next.config.js
@@ -248,7 +250,7 @@ memory_notes
   note          text
   created_at    timestamptz
   updated_at    timestamptz
-  UNIQUE (memory_id, author_id)  ← one note per person per memory
+  (any number per person; 1 to 1000 characters)
 ```
 
 ### Key function
@@ -269,7 +271,7 @@ create function public.is_album_member(album_id uuid) returns boolean
 | `chapters` | Album members | Album members |
 | `pages` | Album members | Album members |
 | `memories` | Album members | Album members |
-| `memory_notes` | Album members | Author only (insert/update) |
+| `memory_notes` | Album members | Author only |
 
 Signed-out visitors can't read any table. `find_partner(name)` returns a profile only for an exact username. `accept_request(request_id)` moves the accepter's chapters into the sender's album and shares it, in one transaction. Moved photos keep their original storage folder, so the storage policies also check access through the memory.
 
@@ -314,6 +316,7 @@ supabase/migrations/007_album_name.sql     ← Run seventh
 supabase/migrations/008_bin_fixes.sql      ← Run eighth
 supabase/migrations/009_notifications.sql  ← Run ninth
 supabase/migrations/010_confirm_push.sql   ← Run tenth
+supabase/migrations/011_note_replies.sql   ← Run eleventh
 ```
 
 The second file also creates the three private storage buckets.
@@ -458,8 +461,8 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Each memory occupies one slot on a page (slot 1–4)
 - On upload, a random tilt between –3 and +3 degrees is assigned and stored in the DB
 - Photos render with `shadow-print` (white border effect via box-shadow) and four corner tab overlays
-- Clicking a memory opens `PhotoViewer` full screen, to swipe through the whole album. **Details** opens `MemoryModal`: edit caption/story/date/place, add a personal note, or move it to the bin
-- Each partner's note is stored separately in `memory_notes` and displayed with their name
+- Clicking a memory opens `PhotoViewer` full screen, to swipe through the whole album. **Details** opens `MemoryModal`: edit caption/story/date/place, or move it to the bin
+- **Leave a note** under the photo opens `NotesModal`, a conversation stored in `memory_notes`. Photos with notes show a count on the page, and each note notifies the other person
 - Soft-delete sends the memory to the bin (`deleted_at` timestamp set). It disappears from the page but is recoverable for 30 days
 
 ### Search
@@ -468,9 +471,8 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Clicking a result navigates to the page containing that memory and closes the modal
 
 ### Timeline
-- All memories with a `memory_date` grouped client-side by year → month
-- Sorted newest year first, newest month first within each year
-- Undated memories shown at the bottom in a separate group
+- Memories grouped client-side by day (25 December 2026), newest first
+- Those without a `memory_date` go under the day they were added, marked **Date added**
 - Clicking any thumbnail navigates to that page
 
 ### On This Day
@@ -504,7 +506,7 @@ Once installed, the app is in Android's Share menu for photos and videos. `publi
 
 ### Notifications
 
-The album offers them until each person turns them on or picks **Not now**; they are also under More options → Notifications. Turning them on sends one straight away (`010_confirm_push.sql`), to show that they get through. They are for new photos and a reminder at 8 in the morning when there are memories from that day.
+The album offers them until each person turns them on or picks **Not now**; they are also under More options → Notifications. Turning them on sends one straight away (`010_confirm_push.sql`), to show that they get through. They are for new photos, notes, and a reminder at 8 in the morning when there are memories from that day.
 
 The database (`009_notifications.sql`) decides who to tell and leaves a job that can be collected once. `/api/push` collects and sends it. New photos are announced by the phone that added them; the reminder runs hourly with `pg_cron`, for whoever's clock says 8.
 

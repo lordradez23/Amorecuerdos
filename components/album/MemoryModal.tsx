@@ -4,26 +4,19 @@ import { useState } from 'react'
 import Modal from '@/components/ui/Modal'
 import Field from '@/components/ui/Field'
 import { createClient } from '@/lib/supabase/client'
-import type { Memory, Note } from '@/lib/album/types'
-
-interface Profile { id: string; display_name: string }
+import { formatDate } from '@/lib/utils/formatDate'
+import type { Memory } from '@/lib/album/types'
 
 interface Props {
   memory: Memory
-  notes: Note[]
-  memberA: Profile | null
-  memberB: Profile | null
-  currentUserId: string
   open: boolean
   onClose: () => void
   onUpdated: (m: Partial<Memory>) => void
-  onNoteSaved: (note: Note) => void
   onDeleted: () => void
 }
 
 export default function MemoryModal({
-  memory, notes, memberA, memberB, currentUserId,
-  open, onClose, onUpdated, onNoteSaved, onDeleted,
+  memory, open, onClose, onUpdated, onDeleted,
 }: Props) {
   const supabase = createClient()
   const [editing, setEditing] = useState(false)
@@ -32,16 +25,8 @@ export default function MemoryModal({
   const [date, setDate] = useState(memory.memory_date ?? '')
   const [place, setPlace] = useState(memory.place ?? '')
   const [saving, setSaving] = useState(false)
-  const [myNote, setMyNote] = useState(notes.find(n => n.author_id === currentUserId)?.note ?? '')
-  const [savingNote, setSavingNote] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState('')
-
-  function authorName(authorId: string) {
-    if (memberA?.id === authorId) return memberA.display_name
-    if (memberB?.id === authorId) return memberB.display_name
-    return 'Unknown'
-  }
 
   async function saveMemory() {
     setSaving(true)
@@ -54,30 +39,12 @@ export default function MemoryModal({
     setEditing(false)
   }
 
-  async function saveNote() {
-    setSavingNote(true)
-    setError('')
-    const { data, error } = await supabase
-      .from('memory_notes')
-      .upsert(
-        { memory_id: memory.id, author_id: currentUserId, note: myNote, updated_at: new Date().toISOString() },
-        { onConflict: 'memory_id,author_id' }
-      )
-      .select('id, author_id, note, memory_id')
-      .single()
-    setSavingNote(false)
-    if (error) { setError(error.message); return }
-    onNoteSaved(data)
-  }
-
   async function softDelete() {
     const { error } = await supabase.from('memories').update({ deleted_at: new Date().toISOString() }).eq('id', memory.id)
     if (error) { setError(error.message); return }
     onDeleted()
     onClose()
   }
-
-  const partnerNote = notes.find(n => n.author_id !== currentUserId)
 
   return (
     <Modal open={open} onClose={onClose} title="Details" size="md">
@@ -96,7 +63,7 @@ export default function MemoryModal({
             <div className="flex gap-4 flex-wrap">
               {memory.memory_date && (
                 <span className="font-nunito text-sm text-ink/70">
-                  📅 {new Date(memory.memory_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+                  📅 {formatDate(memory.memory_date)}
                 </span>
               )}
               {memory.place && (
@@ -116,34 +83,6 @@ export default function MemoryModal({
             </div>
           </div>
         )}
-
-        {/* Notes section */}
-        <div className="border-t border-fold/60 pt-4 flex flex-col gap-3">
-          <p className="font-nunito text-sm text-ink/70 font-semibold">Notes</p>
-
-          {/* Partner's note (read-only) */}
-          {partnerNote && (
-            <div className="bg-blush/20 rounded-xl p-3">
-              <p className="font-nunito text-xs text-plum font-semibold mb-1">{authorName(partnerNote.author_id)}</p>
-              <p className="font-newsreader text-sm text-ink">{partnerNote.note}</p>
-            </div>
-          )}
-
-          {/* My note */}
-          <div className="flex flex-col gap-2">
-            <p className="font-nunito text-xs text-ink/50">Your note</p>
-            <textarea
-              value={myNote}
-              onChange={e => setMyNote(e.target.value)}
-              rows={2}
-              placeholder="Add a personal note…"
-              className="input-field resize-none text-sm"
-            />
-            <button onClick={saveNote} disabled={savingNote || !myNote} className="btn-primary text-sm self-end px-4 py-2">
-              {savingNote ? 'Saving…' : 'Save note'}
-            </button>
-          </div>
-        </div>
 
         {/* Actions */}
         {!editing && (

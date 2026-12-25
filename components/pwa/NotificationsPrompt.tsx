@@ -36,7 +36,7 @@ export default function NotificationsPrompt({ partnerName, settingsOpen, onOpenS
   return (
     <div role="region" aria-label="Notifications" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-2 bg-plum/10 border-b border-fold/60 flex-shrink-0">
       <p className="font-nunito text-sm text-ink">
-        {state === 'blocked' ? 'Notifications are blocked on this phone.' : `Get a notification when ${partnerName} adds photos.`}
+        {state === 'blocked' ? 'Notifications are blocked on this phone.' : `Get a notification when ${partnerName} adds photos or leaves a note.`}
       </p>
       <div className="flex gap-2">
         <button onClick={later} className="h-10 px-3 rounded-lg font-nunito text-sm text-ink/70 hover:bg-plum/10">Not now</button>

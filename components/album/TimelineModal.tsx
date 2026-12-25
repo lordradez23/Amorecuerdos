@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import Modal from '@/components/ui/Modal'
+import { formatDate } from '@/lib/utils/formatDate'
 
 interface Memory {
   id: string
@@ -11,6 +12,7 @@ interface Memory {
   thumb_url: string | null
   media_type: 'photo' | 'video' | null
   page_id: string
+  created_at: string
 }
 
 interface Props {
@@ -22,26 +24,18 @@ interface Props {
 }
 
 export default function TimelineModal({ open, onClose, memories, signedUrls, onNavigateToPage }: Props) {
-  // Group memories by year → month, sorted newest first
-  const grouped = useMemo(() => {
-    const dated = memories
-      .filter(m => m.memory_date)
-      .sort((a, b) => (b.memory_date! > a.memory_date! ? 1 : -1))
-
-    const map: Record<string, Record<string, Memory[]>> = {}
-    dated.forEach(m => {
-      const d = new Date(m.memory_date!)
-      const year = d.getFullYear().toString()
-      const month = d.toLocaleDateString('en-US', { month: 'long' })
-      if (!map[year]) map[year] = {}
-      if (!map[year][month]) map[year][month] = []
-      map[year][month].push(m)
-    })
-    return map
+  // By day, newest first. Photos without a date go under the day they were added.
+  const days = useMemo(() => {
+    const map = new Map<string, Memory[]>()
+    memories
+      .map(m => ({ memory: m, time: new Date(m.memory_date ? `${m.memory_date}T00:00` : m.created_at).setHours(0, 0, 0, 0) }))
+      .sort((a, b) => b.time - a.time)
+      .forEach(({ memory }) => {
+        const day = formatDate(memory.memory_date ?? memory.created_at)
+        map.set(day, [...(map.get(day) ?? []), memory])
+      })
+    return [...map]
   }, [memories])
-
-  const undated = memories.filter(m => !m.memory_date)
-  const years = Object.keys(grouped).sort((a, b) => Number(b) - Number(a))
 
   return (
     <Modal open={open} onClose={onClose} title="Timeline" size="lg">
@@ -49,36 +43,15 @@ export default function TimelineModal({ open, onClose, memories, signedUrls, onN
         {memories.length === 0 && (
           <div className="text-center py-12">
             <p className="font-newsreader text-xl text-ink/50 italic">No memories yet.</p>
-            <p className="font-nunito text-sm text-ink/30 mt-1">Add dates to your memories to see them here.</p>
+            <p className="font-nunito text-sm text-ink/30 mt-1">Photos and videos you add will show here by day.</p>
           </div>
         )}
 
-        {years.map(year => (
-          <div key={year} className="flex flex-col gap-5">
-            <h3 className="font-newsreader text-2xl text-ink border-b border-fold/60 pb-2">{year}</h3>
-            {Object.entries(grouped[year]).map(([month, mems]) => (
-              <div key={month} className="flex flex-col gap-2">
-                <p className="font-nunito text-sm font-semibold text-plum">{month}</p>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-                  {mems.map(m => (
-                    <TimelineThumb
-                      key={m.id}
-                      memory={m}
-                      url={signedUrls[m.id] ?? null}
-                      onClick={() => { onNavigateToPage(m.page_id); onClose() }}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        ))}
-
-        {undated.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h3 className="font-newsreader text-xl text-ink/50 border-b border-fold/60 pb-2">No date</h3>
+        {days.map(([day, mems]) => (
+          <section key={day} className="flex flex-col gap-3">
+            <h3 className="font-newsreader text-xl text-ink border-b border-fold/60 pb-2">{day}</h3>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-              {undated.map(m => (
+              {mems.map(m => (
                 <TimelineThumb
                   key={m.id}
                   memory={m}
@@ -87,8 +60,8 @@ export default function TimelineModal({ open, onClose, memories, signedUrls, onN
                 />
               ))}
             </div>
-          </div>
-        )}
+          </section>
+        ))}
       </div>
     </Modal>
   )
@@ -111,6 +84,9 @@ function TimelineThumb({ memory, url, onClick }: { memory: Memory; url: string |
               d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159" />
           </svg>
         </div>
+      )}
+      {!memory.memory_date && (
+        <span className="absolute bottom-1 inset-x-1 rounded bg-white/90 font-nunito text-xs text-ink text-center">Date added</span>
       )}
       {memory.media_type === 'video' && (
         <div className="absolute inset-0 flex items-center justify-center bg-ink/20">
