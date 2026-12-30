@@ -37,7 +37,7 @@ export default function NotificationsPrompt({ settingsOpen, onOpenSettings }: {
     <div role="region" aria-label="Notifications" className="flex items-center gap-3 pl-4 sm:pl-6 pr-2 py-1.5 bg-plum/10 border-b border-fold/60 flex-shrink-0">
       <Icon d={BELL_ICON} className="w-5 h-5 text-plum" />
       <p className="flex-1 min-w-0 font-nunito text-sm text-ink">
-        {state === 'blocked' ? 'Notifications are blocked on this phone.' : 'Hear about new photos and notes.'}
+        {state === 'blocked' ? 'Notifications are blocked on this phone.' : 'Hear about new photos, notes and letters.'}
       </p>
       <button onClick={state === 'blocked' ? onOpenSettings : turnOn} disabled={busy} className="h-11 px-4 flex-shrink-0 rounded-lg bg-plum text-white font-nunito text-sm font-semibold disabled:opacity-50">
         {busy ? 'One moment…' : state === 'blocked' ? 'How to allow' : 'Turn on'}

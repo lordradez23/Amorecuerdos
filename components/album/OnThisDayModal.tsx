@@ -20,10 +20,10 @@ interface Props {
   onClose: () => void
   memories: Memory[]
   signedUrls: Record<string, string>
-  onNavigateToPage: (pageId: string) => void
+  onOpenPhoto: (memoryId: string) => void
 }
 
-export default function OnThisDayModal({ open, onClose, memories, signedUrls, onNavigateToPage }: Props) {
+export default function OnThisDayModal({ open, onClose, memories, signedUrls, onOpenPhoto }: Props) {
   const today = new Date()
   const todayMD = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
   const currentYear = today.getFullYear()
@@ -32,18 +32,16 @@ export default function OnThisDayModal({ open, onClose, memories, signedUrls, on
     memories
       .filter(m => {
         if (!m.memory_date) return false
-        const d = new Date(m.memory_date)
-        const md = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-        return md === todayMD && d.getFullYear() < currentYear
+        return m.memory_date.slice(5) === todayMD && Number(m.memory_date.slice(0, 4)) < currentYear
       })
       .sort((a, b) => (b.memory_date! > a.memory_date! ? 1 : -1)),
     [memories, todayMD, currentYear]
   )
 
-  const formattedToday = today.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })
+  const formattedToday = today.toLocaleDateString('en-GB', { month: 'long', day: 'numeric' })
 
   return (
-    <Modal open={open} onClose={onClose} title={`On this day — ${formattedToday}`} size="md">
+    <Modal open={open} onClose={onClose} title={`On this day, ${formattedToday}`} size="md">
       {onThisDay.length === 0 ? (
         <div className="text-center py-10 flex flex-col items-center gap-3">
           <div className="w-16 h-16 rounded-full bg-blush/30 flex items-center justify-center">
@@ -53,22 +51,22 @@ export default function OnThisDayModal({ open, onClose, memories, signedUrls, on
             </svg>
           </div>
           <p className="font-newsreader text-xl text-ink/60 italic">Nothing yet on {formattedToday}.</p>
-          <p className="font-nunito text-sm text-ink/30">
+          <p className="font-nunito text-sm text-ink/70">
             Once you have memories from past years on this date, they'll appear here.
           </p>
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <p className="font-nunito text-sm text-ink/50">
+          <p className="font-nunito text-sm text-ink/70">
             {onThisDay.length} {onThisDay.length === 1 ? 'memory' : 'memories'} from past years
           </p>
           {onThisDay.map(m => {
-            const year = new Date(m.memory_date!).getFullYear()
+            const year = Number(m.memory_date!.slice(0, 4))
             const yearsAgo = currentYear - year
             return (
               <button
                 key={m.id}
-                onClick={() => { onNavigateToPage(m.page_id); onClose() }}
+                onClick={() => { onClose(); onOpenPhoto(m.id) }}
                 className="flex gap-4 items-start p-3 rounded-xl hover:bg-blush/20 transition-colors text-left w-full"
               >
                 {/* Thumbnail */}

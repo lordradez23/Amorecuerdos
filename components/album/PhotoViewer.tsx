@@ -6,6 +6,7 @@ import FullPhoto from './FullPhoto'
 import MemoryModal from './MemoryModal'
 import NotesModal from './NotesModal'
 import Icon from '@/components/ui/Icon'
+import { useBack } from '@/lib/album/useBack'
 import { fullUrl } from '@/lib/album/fullPhoto'
 import { formatDate } from '@/lib/utils/formatDate'
 import type { Memory, Note } from '@/lib/album/types'
@@ -37,7 +38,7 @@ export default function PhotoViewer({
 }: Props) {
   const [position, setPosition] = useState(() => Math.max(0, memories.findIndex(m => m.id === startId)))
   const index = Math.min(position, memories.length - 1) // the last photo may have just been deleted
-  const [panel, setPanel] = useState<'details' | 'notes' | null>(startWithNotes ? 'notes' : null)
+  const [panel, setPanel] = useState<'details' | 'notes' | null>(null)
   const track = useRef<HTMLDivElement>(null)
   const currentId = useRef(startId)
   const memory = memories[index] as Memory | undefined
@@ -46,7 +47,7 @@ export default function PhotoViewer({
   // one takes its place.
   const ids = memories.map(m => m.id).join()
   useLayoutEffect(() => {
-    if (memories.length === 0) { history.back(); return }
+    if (memories.length === 0) { onClose(null); return }
     const found = memories.findIndex(m => m.id === currentId.current)
     const next = found !== -1 ? found : index
     currentId.current = memories[next].id
@@ -66,25 +67,15 @@ export default function PhotoViewer({
     track.current!.scrollTo({ left: (index + by) * track.current!.clientWidth, behavior: 'smooth' })
   }
 
-  // The phone's Back button closes the details or notes, then the viewer, rather than
-  // leaving the album. Every other way of closing goes through it too.
-  const onBack = useRef(() => {})
-  onBack.current = () => {
-    if (!panel || !memory) return onClose(memory?.page_id ?? null)
-    setPanel(null)
-    pushViewer()
-  }
-  useEffect(() => {
-    if (!history.state?.viewer) pushViewer()
-    const onPop = () => onBack.current()
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
-  }, [])
+  const close = () => onClose(memory?.page_id ?? null)
+  useBack(true, close)
+  // Once the viewer is open, so that Back closes the notes first
+  useEffect(() => { if (startWithNotes) setPanel('notes') }, [])
 
   useEffect(() => {
     if (panel) return // the keys belong to it
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') history.back()
+      if (e.key === 'Escape') close()
       if (e.key === 'ArrowRight') go(1)
       if (e.key === 'ArrowLeft') go(-1)
     }
@@ -99,7 +90,7 @@ export default function PhotoViewer({
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Photo viewer" className="fixed inset-0 z-40 flex flex-col bg-black text-white pb-[env(safe-area-inset-bottom)] animate-fade-in">
       <div className="h-14 px-2 flex items-center justify-between flex-shrink-0">
-        <button onClick={() => history.back()} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-white/10">
+        <button onClick={close} aria-label="Close" className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-white/10">
           <Icon d="M6 18L18 6M6 6l12 12" />
         </button>
         <span className="font-nunito text-sm text-white/70">{index + 1} of {memories.length}</span>
@@ -210,8 +201,4 @@ function Arrow({ label, side, d, onClick }: { label: string; side: string; d: st
       <Icon d={d} />
     </button>
   )
-}
-
-function pushViewer() {
-  history.pushState({ ...history.state, viewer: true }, '')
 }

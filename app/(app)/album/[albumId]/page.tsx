@@ -63,7 +63,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
   const outgoing = sent ? { id: sent.id, person: sent.recipient } : null
 
   // Chapters → pages → memories (non-deleted)
-  const { data: chaptersRaw } = await supabase
+  const { data: chaptersRaw, error: chaptersError } = await supabase
     .from('chapters')
     .select(`
       id, title, position,
@@ -78,6 +78,7 @@ export default async function AlbumPage({ params, searchParams }: Props) {
     .eq('album_id', albumId)
     .is('deleted_at', null)
     .order('position')
+  if (chaptersError) throw new Error('The album could not be loaded') // rather than showing it empty
 
   // Sort pages and filter out memories that are deleted or still uploading
   const chapters = (chaptersRaw ?? []).map(c => ({

@@ -68,7 +68,7 @@ export default function SignInPage() {
           <Link href="/sign-up" className="font-nunito text-sm text-plum hover:underline">
             Create account
           </Link>
-          <Link href="/reset-password" className="font-nunito text-sm text-ink/50 hover:text-plum hover:underline">
+          <Link href="/reset-password" className="font-nunito text-sm text-ink/70 hover:text-plum hover:underline">
             Forgot password?
           </Link>
         </div>

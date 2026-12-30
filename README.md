@@ -495,6 +495,9 @@ You can have one sent request at a time, and cancel it whenever you like.
 - Photos are in the private `letters` bucket under the author's id, because everything under the album's id is readable by both
 - The reader is notified when it is sealed, and at 8 in the morning on the day it opens (`send_opened_letters`, hourly)
 
+### Back button
+- Anything that opens over the album calls `useBack`, so the phone's Back button closes the newest one instead of leaving the app
+
 ### On This Day
 - Filters memories where `month-day` matches today's date and `year < current year`
 - Shows years ago, caption, story excerpt and place for each match

@@ -5,6 +5,7 @@ import FullPhoto from './FullPhoto'
 import Modal from '@/components/ui/Modal'
 import Icon, { LETTER_ICON } from '@/components/ui/Icon'
 import { notifyLetter } from '@/components/pwa/push'
+import { useBack } from '@/lib/album/useBack'
 import { createClient } from '@/lib/supabase/client'
 import { ACCEPTED_IMAGE_TYPES, validateFile, validationErrorMessage } from '@/lib/utils/fileValidation'
 import { formatDate } from '@/lib/utils/formatDate'
@@ -52,6 +53,7 @@ export default function LettersModal({ open, onClose, albumId, currentUserId, pa
     if (!open) return
     setError('')
     setReading(null)
+    setWriting(false)
     setBody(localStorage.getItem(draftKey) ?? '')
     load()
   }, [open])
@@ -124,6 +126,7 @@ export default function LettersModal({ open, onClose, albumId, currentUserId, pa
   const waiting = (letters ?? []).filter(l => !isOpen(l)).sort(byDate)
   const opened = (letters ?? []).filter(isOpen).sort(byDate).reverse()
   const back = () => { setReading(null); setWriting(false); setConfirmDelete(false); setError('') }
+  useBack(open && (writing || reading !== null), back) // to the list, then out
   const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toLocaleDateString('en-CA') // 2027-02-14
 
   function row(letter: Letter) {
