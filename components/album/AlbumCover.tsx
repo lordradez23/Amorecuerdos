@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { useBack } from '@/lib/album/useBack'
 import { CLOTH_COLOURS } from '@/lib/utils/clothColours'
 import { ACCEPTED_IMAGE_TYPES, validateFile, validationErrorMessage } from '@/lib/utils/fileValidation'
 import { compressImage } from '@/lib/utils/imageCompression'
@@ -101,6 +102,8 @@ export default function AlbumCover({ album, memberA, memberB, partner, coverUrl,
     setError('')
     setEditing(false)
   }
+
+  useBack(editing, cancel)
 
   async function handleCoverPicked(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]

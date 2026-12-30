@@ -102,7 +102,7 @@ export default function SignUpPage() {
             className="input-field"
             placeholder="ana_m"
           />
-          <span className="font-nunito text-xs text-ink/40">Lowercase, numbers and _ only</span>
+          <span className="font-nunito text-xs text-ink/70">Lowercase, numbers and _ only</span>
         </div>
 
         <div className="flex flex-col gap-1">
@@ -142,7 +142,7 @@ export default function SignUpPage() {
           {loading ? 'Creating account…' : 'Create account'}
         </button>
 
-        <p className="font-nunito text-sm text-center text-ink/50">
+        <p className="font-nunito text-sm text-center text-ink/70">
           Already have an account?{' '}
           <Link href="/sign-in" className="text-plum hover:underline">Sign in</Link>
         </p>

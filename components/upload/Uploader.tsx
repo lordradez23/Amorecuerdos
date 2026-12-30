@@ -126,7 +126,7 @@ function UploadRow({ item, onRetry, onCancel }: { item: UploadItem; onRetry: () 
       {/* Info + progress */}
       <div className="flex-1 min-w-0">
         <p className="font-nunito text-sm text-ink truncate">{item.file.name}</p>
-        <p className="font-nunito text-xs text-ink/40 mb-1">{statusLabel(item.status)}</p>
+        <p className="font-nunito text-xs text-ink/70 mb-1">{statusLabel(item.status)}</p>
 
         {(item.status === 'uploading' || item.status === 'compressing' || item.status === 'retrying') && (
           <div className="h-1.5 bg-fold rounded-full overflow-hidden" role="progressbar" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
@@ -138,7 +138,7 @@ function UploadRow({ item, onRetry, onCancel }: { item: UploadItem; onRetry: () 
         )}
 
         {item.status === 'error' && (
-          <p className="font-nunito text-xs text-red-500">{item.error}</p>
+          <p className="font-nunito text-xs text-red-700">{item.error}</p>
         )}
       </div>
 
@@ -150,12 +150,12 @@ function UploadRow({ item, onRetry, onCancel }: { item: UploadItem; onRetry: () 
           </svg>
         )}
         {item.status === 'error' && (
-          <button onClick={onRetry} className="font-nunito text-xs text-plum hover:underline" aria-label="Retry upload">
+          <button onClick={onRetry} className="h-11 px-3 font-nunito text-sm font-semibold text-plum hover:underline" aria-label="Retry upload">
             Retry
           </button>
         )}
         {(item.status === 'uploading' || item.status === 'compressing' || item.status === 'idle') && (
-          <button onClick={onCancel} className="font-nunito text-xs text-ink/60 hover:text-red-500" aria-label="Cancel upload">
+          <button onClick={onCancel} className="h-11 px-3 font-nunito text-sm text-ink/70 hover:text-red-700" aria-label="Cancel upload">
             Cancel
           </button>
         )}

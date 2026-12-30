@@ -78,7 +78,7 @@ export default function PartnerModal({ open, onClose, currentUserId, incoming, o
               <p className="font-newsreader text-lg text-ink">
                 {request.person?.display_name ?? 'Someone'} wants to share an album with you
               </p>
-              {request.person && <p className="font-nunito text-sm text-ink/50">@{request.person.username}</p>}
+              {request.person && <p className="font-nunito text-sm text-ink/70">@{request.person.username}</p>}
             </div>
             <p className="font-nunito text-sm text-ink/60">
               If you accept, your chapters move into their album and you both share everything in it. This can&apos;t be undone.
@@ -124,7 +124,7 @@ export default function PartnerModal({ open, onClose, currentUserId, incoming, o
           <div className="flex items-center justify-between gap-3 bg-blush/30 rounded-xl p-3">
             <div className="min-w-0">
               <p className="font-nunito font-semibold text-ink truncate">{result.display_name}</p>
-              <p className="font-nunito text-sm text-ink/50 truncate">@{result.username}</p>
+              <p className="font-nunito text-sm text-ink/70 truncate">@{result.username}</p>
             </div>
             <button onClick={sendRequest} disabled={busy} className="btn-primary text-sm px-4 whitespace-nowrap">
               Send request

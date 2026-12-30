@@ -20,10 +20,10 @@ interface Props {
   onClose: () => void
   memories: Memory[]
   signedUrls: Record<string, string>
-  onNavigateToPage: (pageId: string) => void
+  onOpenPhoto: (memoryId: string) => void
 }
 
-export default function TimelineModal({ open, onClose, memories, signedUrls, onNavigateToPage }: Props) {
+export default function TimelineModal({ open, onClose, memories, signedUrls, onOpenPhoto }: Props) {
   // By day, newest first. Photos without a date go under the day they were added.
   const days = useMemo(() => {
     const map = new Map<string, Memory[]>()
@@ -42,8 +42,8 @@ export default function TimelineModal({ open, onClose, memories, signedUrls, onN
       <div className="flex flex-col gap-8">
         {memories.length === 0 && (
           <div className="text-center py-12">
-            <p className="font-newsreader text-xl text-ink/50 italic">No memories yet.</p>
-            <p className="font-nunito text-sm text-ink/30 mt-1">Photos and videos you add will show here by day.</p>
+            <p className="font-newsreader text-xl text-ink/70 italic">No memories yet.</p>
+            <p className="font-nunito text-sm text-ink/70 mt-1">Photos and videos you add will show here by day.</p>
           </div>
         )}
 
@@ -56,7 +56,7 @@ export default function TimelineModal({ open, onClose, memories, signedUrls, onN
                   key={m.id}
                   memory={m}
                   url={signedUrls[m.id] ?? null}
-                  onClick={() => { onNavigateToPage(m.page_id); onClose() }}
+                  onClick={() => { onClose(); onOpenPhoto(m.id) }}
                 />
               ))}
             </div>

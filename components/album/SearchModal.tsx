@@ -10,11 +10,11 @@ interface Props {
   memories: Memory[]
   open: boolean
   onClose: () => void
-  onNavigateToPage: (pageId: string) => void
+  onOpenPhoto: (memoryId: string) => void
   signedUrls: Record<string, string>
 }
 
-export default function SearchModal({ memories, open, onClose, onNavigateToPage, signedUrls }: Props) {
+export default function SearchModal({ memories, open, onClose, onOpenPhoto, signedUrls }: Props) {
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -30,8 +30,8 @@ export default function SearchModal({ memories, open, onClose, onNavigateToPage,
   function getUrl(id: string) { return signedUrls[id] ?? null }
 
   function handleSelect(result: Memory) {
-    onNavigateToPage(result.page_id)
     onClose()
+    onOpenPhoto(result.id)
   }
 
   return (
@@ -49,8 +49,8 @@ export default function SearchModal({ memories, open, onClose, onNavigateToPage,
 
         {query.trim() && results.length === 0 && (
           <div className="text-center py-8">
-            <p className="font-newsreader text-lg text-ink/50 italic">No memories found for "{query}"</p>
-            <p className="font-nunito text-sm text-ink/30 mt-1">Try a different caption, place or date.</p>
+            <p className="font-newsreader text-lg text-ink/70 italic">No memories found for "{query}"</p>
+            <p className="font-nunito text-sm text-ink/70 mt-1">Try a different caption, place or date.</p>
           </div>
         )}
 
@@ -80,7 +80,7 @@ export default function SearchModal({ memories, open, onClose, onNavigateToPage,
                   {/* Info */}
                   <div className="flex-1 min-w-0">
                     <p className="font-caveat text-base text-ink truncate">
-                      {r.caption ?? <span className="text-ink/30 font-nunito text-sm italic">No caption</span>}
+                      {r.caption ?? <span className="text-ink/70 font-nunito text-sm italic">No caption</span>}
                     </p>
                     <div className="flex gap-3 mt-0.5">
                       {r.place && <span className="flex items-center gap-1 font-nunito text-xs text-ink/70"><Icon d={PLACE_ICON} className="w-3.5 h-3.5" />{r.place}</span>}
@@ -102,7 +102,7 @@ export default function SearchModal({ memories, open, onClose, onNavigateToPage,
         )}
 
         {!query.trim() && (
-          <p className="font-nunito text-sm text-ink/30 text-center py-6">
+          <p className="font-nunito text-sm text-ink/70 text-center py-6">
             Type to search by caption, place or date.
           </p>
         )}
@@ -112,8 +112,6 @@ export default function SearchModal({ memories, open, onClose, onNavigateToPage,
 }
 
 function searchText(m: Memory): string {
-  const date = m.memory_date
-    ? `${m.memory_date} ${new Date(m.memory_date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}`
-    : ''
+  const date = m.memory_date ? `${m.memory_date} ${formatDate(m.memory_date)}` : ''
   return [m.caption, m.story, m.place, date].join('\n').toLowerCase()
 }

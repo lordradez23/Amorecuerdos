@@ -23,6 +23,7 @@ import PartnerModal, { type PartnerRequest } from '@/components/album/PartnerMod
 import MoreMenu from '@/components/album/MoreMenu'
 import Icon, { LETTER_ICON } from '@/components/ui/Icon'
 import { SLOT_COUNTS, layoutsFor } from '@/lib/album/layouts'
+import { useBack } from '@/lib/album/useBack'
 import { useLiveUpdates } from '@/lib/album/useLiveUpdates'
 import type { Chapter, Memory, Note, PageData, SlotRef } from '@/lib/album/types'
 
@@ -88,6 +89,7 @@ export default function AlbumShell({
   })
 
   useLiveUpdates(album.id)
+  useBack(sidebarOpen && isNarrow(), () => setSidebarOpen(false))
 
   // Photos shared from the phone's gallery
   useEffect(() => {
@@ -148,8 +150,13 @@ export default function AlbumShell({
   // launch of the app has no page in its address and starts on the cover.
   const address = showCover ? '' : `?page=${currentPage?.id ?? ''}`
   useEffect(() => {
-    if (window.location.search === address) return
-    window.history.replaceState(window.history.state, '', window.location.pathname + address)
+    function keep() {
+      if (window.location.search === address) return
+      window.history.replaceState(window.history.state, '', window.location.pathname + address)
+    }
+    keep()
+    window.addEventListener('popstate', keep) // Back brings the older address with it
+    return () => window.removeEventListener('popstate', keep)
   }, [address])
 
   useEffect(() => {
@@ -185,6 +192,14 @@ export default function AlbumShell({
     const idx = allPages.findIndex(p => p.id === pageId)
     if (idx !== -1) { setCurrentPageIndex(idx); setPanel(null); setViewing(null) }
     if (isNarrow()) setSidebarOpen(false)
+  }
+
+  /** Stays on the open page, or the nearest one if it was deleted */
+  function handleChaptersChanged(next: Chapter[]) {
+    const pages = next.flatMap(c => c.pages)
+    const index = pages.findIndex(p => p.id === currentPage?.id)
+    setChapters(next)
+    setCurrentPageIndex(prev => index !== -1 ? index : Math.max(0, Math.min(prev, pages.length - 1)))
   }
 
   function handlePageAdded(next: Chapter[], pageId: string) {
@@ -417,7 +432,7 @@ export default function AlbumShell({
                   chapters={chapters}
                   currentPageId={currentPage?.id ?? null}
                   onNavigate={handleNavigateToPage}
-                  onChaptersChanged={setChapters}
+                  onChaptersChanged={handleChaptersChanged}
                   onPageAdded={handlePageAdded}
                 />
               </div>
@@ -472,7 +487,7 @@ export default function AlbumShell({
         memories={allMemories}
         open={panel === 'search'}
         onClose={() => setPanel(null)}
-        onNavigateToPage={handleNavigateToPage}
+        onOpenPhoto={openPhoto}
         signedUrls={signedUrls}
       />
       <TimelineModal
@@ -480,14 +495,14 @@ export default function AlbumShell({
         onClose={() => setPanel(null)}
         memories={allMemories}
         signedUrls={signedUrls}
-        onNavigateToPage={handleNavigateToPage}
+        onOpenPhoto={openPhoto}
       />
       <OnThisDayModal
         open={panel === 'onthisday'}
         onClose={() => setPanel(null)}
         memories={allMemories}
         signedUrls={signedUrls}
-        onNavigateToPage={handleNavigateToPage}
+        onOpenPhoto={openPhoto}
       />
       <LettersModal
         open={panel === 'letters'}

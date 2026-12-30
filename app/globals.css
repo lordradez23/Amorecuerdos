@@ -46,7 +46,7 @@
 
   .input-field {
     @apply w-full bg-white border border-fold rounded-lg px-4 py-2.5
-           font-nunito text-ink placeholder:text-ink/40
+           font-nunito text-ink placeholder:text-ink/60
            focus:outline-none focus:ring-2 focus:ring-plum/40 focus:border-plum
            transition-colors;
   }

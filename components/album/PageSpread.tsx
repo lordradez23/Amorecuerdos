@@ -131,12 +131,12 @@ export default function PageSpread({
                 onMemoryAdded={m => onMemoryAdded(m.page_id, m)}
                 onReserveSlots={(slot, count) => onReserveSlots(page.id, slot, count)}
               />
-              <span className="absolute bottom-2 inset-x-0 text-center font-nunito text-xs text-ink/50">{start + i + 1}</span>
+              <span className="absolute bottom-2 inset-x-0 text-center font-nunito text-xs text-ink/70">{start + i + 1}</span>
             </div>
           ))}
           {visiblePages.length < step && (
             <div className="flex-1 min-w-0 flex items-center justify-center p-6">
-              <p className="font-newsreader text-lg text-ink/50 italic text-center">The next page is still blank.</p>
+              <p className="font-newsreader text-lg text-ink/70 italic text-center">The next page is still blank.</p>
             </div>
           )}
         </div>
